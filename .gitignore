@@ -31,8 +31,8 @@ __pycache__/
 dist/
 
 # Local data and experiment output. Keep small test fixtures tracked.
-/data/raw/
-/data/generated/
+/data/
+/traces/
 /runs/
 
 # macOS and editor state

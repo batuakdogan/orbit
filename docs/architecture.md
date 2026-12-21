@@ -1,12 +1,12 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 3
+## Implemented through Phase 4
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
 A separate CTest check launches the built executable and checks its version against
 the CMake project version. The root uv environment supplies native build tools and
-an offline Python compatibility test under `orbital/tests/`.
+the offline preprocessing and verification environment under `orbital/`.
 
 The independent [`orbit_sim` library](simulation-engine.md) orders and executes callbacks
 on a checked logical clock. It supports cancellation, stepping, inclusive horizons,
@@ -15,9 +15,13 @@ directly. The [`orbit_experiment` library](scheduling-experiment.md) validates s
 JSON scenarios and runs each policy on a fresh engine. Only the experiment runner sees
 the outage schedule. The CLI reports task outcomes and can stream a single run's journal.
 
+The separate [Python pipeline](orbital-mechanics.md) freezes small public GP selections,
+propagates them offline and exports versioned contact windows with time-tagged ranges.
+The C++ experiments still use synthetic inputs. No runtime network fetch is required.
+
 ## Approved design for subsequent phases
 
-Orbital preprocessing and workers remain planned. The intended data flow is
+Trace ingestion and workers remain planned. The intended data flow is
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan

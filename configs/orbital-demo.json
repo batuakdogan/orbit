@@ -1,0 +1,14 @@
+{
+  "station": {
+    "id": "ISTANBUL",
+    "latitude_deg": 41.0082,
+    "longitude_deg": 28.9784,
+    "height_m": 50,
+    "mask_deg": 10
+  },
+  "max_range_m": 2500000,
+  "clearance_m": 0,
+  "max_age_days": 7,
+  "step_s": 20,
+  "horizon_us": 86400000000
+}

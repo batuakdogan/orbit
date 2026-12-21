@@ -43,7 +43,7 @@ jobs:
           cmake --preset ${{ matrix.preset }}
           cmake --build --preset ${{ matrix.preset }}
           ctest --preset ${{ matrix.preset }}
-      - name: Test Python dependencies
+      - name: Test orbital preprocessing offline
         run: pytest -q
       - name: Check memory safety and undefined behavior
         if: runner.os == 'Linux'

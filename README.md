@@ -12,7 +12,10 @@ downlinks affect on-time ground delivery compared with minimizing computation fi
 and earliest ground delivery (EGD) on the [deterministic engine](docs/simulation-engine.md).
 In the nominal case EGD computes later and delivers seven seconds earlier. A hidden
 downlink failure reverses the ranking. See the [model and results](docs/scheduling-experiment.md).
-Orbital traces, worker execution and visualization remain planned.
+
+**Phase 4 · Orbital preprocessing.** The Python CLI predicts positions and geometric
+contacts from frozen public GP elements. The C++ scheduler still uses synthetic scenarios.
+Trace ingestion, worker execution and visualization remain planned.
 
 ## Native setup
 
@@ -71,7 +74,7 @@ pytest -q
 ```
 
 CTest runs Catch2 tests for the engine, experiment and CLI, plus a process check of the version string.
-Pytest checks the scientific Python libraries without fetching orbital data. Each
+Pytest checks orbital preprocessing and published reference vectors offline. Each
 runner returns a failure if it collects no tests.
 
 ```sh
@@ -89,7 +92,7 @@ cmake --build build/clean --parallel 2
 ctest --test-dir build/clean --output-on-failure --no-tests=error
 ```
 
-## CLI
+## Synthetic scheduling CLI
 
 ```sh
 build/debug/orbit --help
@@ -105,6 +108,34 @@ Use `simulate` for one policy (`ecf` or `egd`) and `compare` for independent run
 Both accept `--json`. Only `simulate` accepts `--journal FILE`, which replaces the output file.
 A completed run returns 0 even when no result arrives. Scenario or I/O failures return 1
 and usage errors return 2. Diagnostics go to standard error.
+
+## Orbital preprocessing
+
+From a clean checkout, run the [native setup](#native-setup) through environment
+activation. Python preprocessing needs no C++ build. The following commands create
+the frozen dataset and both 24-hour traces using the tracked demo configuration.
+Choose a UTC start near the printed epochs. Save it for offline repeats.
+
+```sh
+python -m orbital fetch --catalog-id 20580 --catalog-id 25544 --catalog-id 41335 \
+  --catalog-id 42063 --catalog-id 42969 --catalog-id 43437 --catalog-id 60989 \
+  --catalog-id 62261 --output data/selection.json
+start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+python -m orbital inspect --dataset data/selection.json
+python -m orbital contacts --dataset data/selection.json --config configs/orbital-demo.json \
+  --start "$start" --output traces/selection.json
+python -m orbital validate traces/selection.json
+python -m orbital contacts --dataset data/selection.json --config configs/orbital-demo.json \
+  --start "$start" --step-s 7 --output traces/fine7.json
+python -m orbital convergence traces/selection.json traces/fine7.json
+```
+
+Only `fetch` uses the network. The current query returns evolving elements.
+For an offline repeat, omit `fetch` and set `start` to the first trace's `start_utc`.
+Public elements feed SGP4 predictions. The Istanbul site, clearance and range limit are
+synthetic. Geometric visibility alone cannot establish actual radio or optical links.
+See [orbital mechanics](docs/orbital-mechanics.md) for the measured 24-hour example,
+offline inputs, accuracy limits and convergence checks.
 
 ## Quality checks
 

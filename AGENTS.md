@@ -2,14 +2,14 @@
 
 ## Phase boundary
 
-Phase 3 runs the [synthetic experiment](docs/scheduling-experiment.md) on the
-[deterministic engine](docs/simulation-engine.md). Start Phase 4 only when explicitly
+Phase 4 adds [offline orbital preprocessing](docs/orbital-mechanics.md) alongside the
+[synthetic experiment](docs/scheduling-experiment.md). Start Phase 5 only when explicitly
 requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
 infrastructure. Licensing is pending.
 
 Read [the architecture](docs/architecture.md) and linked decisions before changing
 runtime contracts. Keep deterministic logical time separate from measured worker time.
-Orbital preprocessing stays offline. Keep public elements, predicted geometry and
+Only the explicit orbital fetch command accesses CelesTrak. Keep public elements, predicted geometry and
 synthetic capabilities distinct. Count success at required ground acceptance.
 
 ## Engineering conventions
