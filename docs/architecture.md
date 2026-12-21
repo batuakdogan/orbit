@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 5
+## Implemented through Phase 6
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -21,9 +21,9 @@ propagates them offline and exports versioned contact windows with time-tagged r
 with synthetic resources and workloads in the same experiment library. A session
 can advance by timestamp or event count. No runtime network fetch is required.
 
-## Approved design for subsequent phases
-
-Worker execution remains planned. The two paths are
+The [native runtime](native-worker-runtime.md) runs a controller, broker and ground
+verifier in one process and starts two separate image workers. Its synthetic contact
+windows use the host monotonic clock. Worker code lives outside both simulation libraries.
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan
@@ -39,6 +39,8 @@ scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ w
   assumptions, workload path, scheduling comparison and completion criterion.
 - [ADR 003 — Portable experiment boundary](decisions/003-portability.md) separates
   native services and planned browser execution from the shared simulation.
+- [ADR 004 — Native workers](decisions/004-native-runtime.md) defines local IPC,
+  explicit placement, image downsampling and planned outage handling.
 
 The simulator runs headlessly. A later mission control interface will consume actual
 trace samples and recorded state. Display interpolation must never produce a contact,

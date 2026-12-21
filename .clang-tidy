@@ -6,4 +6,4 @@ Checks: >
   modernize-use-nullptr,
   modernize-use-override,
   readability-container-size-empty
-HeaderFilterRegex: '(^|/)(apps/orbit|core/include/orbit|core/src|tests)/.*'
+HeaderFilterRegex: '(^|/)(apps/orbit|core/include/orbit|core/src|native|tests)/.*'

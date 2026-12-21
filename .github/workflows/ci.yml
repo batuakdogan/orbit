@@ -35,7 +35,7 @@ jobs:
         run: |
           clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
             core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
-            core/src/*.hpp core/src/*.cpp tests/*.cpp
+            core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
           ruff format --check orbital
           ruff check orbital
       - name: Configure, build and test C++
@@ -43,6 +43,17 @@ jobs:
           cmake --preset ${{ matrix.preset }}
           cmake --build --preset ${{ matrix.preset }}
           ctest --preset ${{ matrix.preset }}
+      - name: Check the portable libraries in isolation
+        if: runner.os == 'Linux'
+        run: |
+          cmake --preset release -B build/portable -DORBIT_BUILD_NATIVE_RUNTIME=OFF \
+            -DORBIT_BUILD_CLI=OFF -DBUILD_TESTING=OFF \
+            -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON="$GITHUB_WORKSPACE/build/release/_deps/nlohmann_json-src"
+          cmake --build build/portable --parallel 2
+          if grep -q '/native/' build/portable/compile_commands.json; then
+            echo "Native worker sources entered the portable build"
+            exit 1
+          fi
       - name: Test orbital preprocessing offline
         run: pytest -q
       - name: Check memory safety and undefined behavior

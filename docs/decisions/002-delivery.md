@@ -17,8 +17,8 @@ result. Acceptance exactly at the deadline is on time. Preserve late and pending
 Use one non-preemptive compute slot per satellite, FIFO queues and memory admission.
 A whole object must fit within a contact including serialization and propagation.
 An interruption consumes transmitted capacity and requires a full retry.
-The first real workload will compute an integer grayscale histogram with an independent
-reference result.
+The initial proposal used a grayscale histogram. [ADR 004](004-native-runtime.md)
+updates the native workload and planned outage behavior. The simulation retains full retries.
 
 - **Earliest Compute Finish (ECF)** minimizes input availability, queueing and execution
   time combined.

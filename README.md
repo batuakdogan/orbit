@@ -18,7 +18,10 @@ contacts from frozen public GP elements.
 
 **Phase 5 · Trace-driven scheduling.** The C++ simulator compares ECF and EGD on
 the same trace and synthetic workload. See the [paired results](docs/orbital-scheduling.md).
-Workers, WebAssembly and visualization remain planned.
+
+**Phase 6 · Native workers.** Two supervised processes on one host exchange binary
+image data over Unix-domain sockets. A broker applies scripted communication windows.
+Worker recovery, WebAssembly and browser visualization remain planned.
 
 ## Native setup
 
@@ -76,7 +79,7 @@ ctest --preset debug
 pytest -q
 ```
 
-CTest runs Catch2 tests for the engine, experiment and CLI, plus a process check of the version string.
+CTest covers the engine, experiments, CLI, worker processes and binary IPC.
 Pytest checks orbital preprocessing and published reference vectors offline. Each
 runner returns a failure if it collects no tests.
 
@@ -94,6 +97,28 @@ cmake --preset debug -B build/clean
 cmake --build build/clean --parallel 2
 ctest --test-dir build/clean --output-on-failure --no-tests=error
 ```
+
+## Native worker demonstration
+
+After the Release build, run any of these independent commands. Each starts and
+reaps both workers automatically. No orbital files or network services are required.
+
+```sh
+build/release/orbit-native demo --scenario local
+build/release/orbit-native demo --scenario offload
+build/release/orbit-native demo --scenario interruption --json
+build/release/orbit-native demo --scenario worker-exit
+```
+
+The controller verifies every output byte of the worker's 4×4 block averaging.
+`interruption` pauses real forwarding during a synthetic two-second outage.
+`worker-exit` intentionally returns **3** after detecting an incomplete task.
+For a timestamped record, append `--journal build/native-events.jsonl` with an unused path.
+See [native execution](docs/native-worker-runtime.md) for measured timings and limits.
+
+To build the deterministic simulator and its tests alone, configure with
+`cmake --preset release -B build/sim -DORBIT_BUILD_NATIVE_RUNTIME=OFF`, then
+`cmake --build build/sim --parallel 2` and `ctest --test-dir build/sim`.
 
 ## Synthetic scheduling CLI
 
@@ -171,13 +196,13 @@ requirements and the limitations of the synthetic communication model.
 ```sh
 clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
   core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
-  core/src/*.hpp core/src/*.cpp tests/*.cpp
+  core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```
 
 For optional static analysis, use a separate build directory. This invocation analyzes
-the CLI and simulation library without downloading or compiling the test framework.
+the CLI, simulation and native runtime without building the test framework.
 
 ```sh
 uv sync --locked --group analysis

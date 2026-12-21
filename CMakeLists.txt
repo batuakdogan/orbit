@@ -61,6 +61,7 @@ add_library(orbit_experiment STATIC
 target_link_libraries(orbit_experiment PUBLIC orbit_sim nlohmann_json::nlohmann_json)
 orbit_configure_target(orbit_experiment)
 
+option(ORBIT_BUILD_NATIVE_RUNTIME "Build the supervised POSIX worker demonstration" ON)
 include(CTest)
 option(ORBIT_BUILD_CLI "Build the native CLI and its checksum adapter" ON)
 if(NOT ORBIT_BUILD_CLI)
@@ -84,6 +85,25 @@ add_executable(orbit apps/orbit/main.cpp)
 target_link_libraries(orbit PRIVATE orbit_cli)
 orbit_configure_target(orbit)
 
+if(ORBIT_BUILD_NATIVE_RUNTIME)
+  add_library(orbit_ipc STATIC native/image.cpp native/wire.cpp)
+  target_include_directories(orbit_ipc PUBLIC native)
+  orbit_configure_target(orbit_ipc)
+
+  add_executable(orbit-worker native/worker.cpp)
+  target_link_libraries(orbit-worker PRIVATE orbit_ipc)
+  orbit_configure_target(orbit-worker)
+
+  add_library(orbit_runtime STATIC native/child.cpp native/contact.cpp native/runtime.cpp)
+  target_link_libraries(orbit_runtime PUBLIC orbit_ipc nlohmann_json::nlohmann_json)
+  orbit_configure_target(orbit_runtime)
+
+  add_executable(orbit-native native/main.cpp)
+  target_link_libraries(orbit-native PRIVATE orbit_runtime)
+  add_dependencies(orbit-native orbit-worker)
+  orbit_configure_target(orbit-native)
+endif()
+
 if(BUILD_TESTING)
   FetchContent_Declare(Catch2
     URL https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1
@@ -99,6 +119,16 @@ if(BUILD_TESTING)
   orbit_configure_target(orbit_tests)
   include("${catch2_SOURCE_DIR}/extras/Catch.cmake")
   catch_discover_tests(orbit_tests)
+
+  if(ORBIT_BUILD_NATIVE_RUNTIME)
+    find_package(Threads REQUIRED)
+    add_executable(orbit_native_tests tests/native.cpp)
+    target_link_libraries(orbit_native_tests PRIVATE orbit_runtime Catch2::Catch2WithMain Threads::Threads)
+    target_compile_definitions(orbit_native_tests PRIVATE ORBIT_WORKER_PATH="$<TARGET_FILE:orbit-worker>")
+    add_dependencies(orbit_native_tests orbit-worker)
+    orbit_configure_target(orbit_native_tests)
+    catch_discover_tests(orbit_native_tests PROPERTIES TIMEOUT 45 LABELS native)
+  endif()
 
   add_test(NAME "CLI version matches the CMake project"
     COMMAND "${CMAKE_COMMAND}" "-DORBIT=$<TARGET_FILE:orbit>"

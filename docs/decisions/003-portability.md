@@ -12,7 +12,7 @@ jobs and one engine. A caller may lend a passive journal stream for that lifetim
 [Native CLI](../../apps/orbit/orbital_cli.cpp) code handles paths, SHA-256,
 wall-clock measurements and presentation. Library-only builds set
 `ORBIT_BUILD_CLI=OFF` and `BUILD_TESTING=OFF`. The native regression suite tests
-the CLI too. Keep future native workers and IPC outside these libraries.
+the CLI too. Keep native workers and IPC outside these libraries.
 
 ## Planned browser path
 

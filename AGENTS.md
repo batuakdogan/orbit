@@ -2,9 +2,9 @@
 
 ## Phase boundary
 
-Phase 5 connects [offline orbital preprocessing](docs/orbital-mechanics.md) to
-[trace-driven scheduling](docs/orbital-scheduling.md) alongside the
-[synthetic experiment](docs/scheduling-experiment.md). Start Phase 6 only when explicitly
+Phase 6 adds [local worker execution](docs/native-worker-runtime.md) alongside
+[trace-driven scheduling](docs/orbital-scheduling.md) and the
+[synthetic experiment](docs/scheduling-experiment.md). Start Phase 7 only when explicitly
 requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
 infrastructure. Licensing is pending.
 
@@ -36,7 +36,7 @@ ctest --preset debug
 pytest -q
 clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
   core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
-  core/src/*.hpp core/src/*.cpp tests/*.cpp
+  core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```
