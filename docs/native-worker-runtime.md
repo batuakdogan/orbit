@@ -1,5 +1,8 @@
 # Native worker runtime
 
+These four Phase 6 scenarios use protocol v1 and retain their original behavior.
+For supervised retries and protocol v2, see [fault tolerance](fault-tolerance.md).
+
 Run one image task on two supervised workers on a single macOS or Ubuntu host.
 The workers execute real code and exchange binary data. Contact windows and
 rates are scripted. The [deterministic benchmark](orbital-scheduling.md) runs separately.

@@ -21,7 +21,10 @@ the same trace and synthetic workload. See the [paired results](docs/orbital-sch
 
 **Phase 6 · Native workers.** Two supervised processes on one host exchange binary
 image data over Unix-domain sockets. A broker applies scripted communication windows.
-Worker recovery, WebAssembly and browser visualization remain planned.
+
+**Phase 7 · Worker recovery.** The native controller can reassign a task, restart
+a worker and reject obsolete or repeated results. WebAssembly and browser visualization
+remain planned.
 
 ## Native setup
 
@@ -119,6 +122,26 @@ See [native execution](docs/native-worker-runtime.md) for measured timings and l
 To build the deterministic simulator and its tests alone, configure with
 `cmake --preset release -B build/sim -DORBIT_BUILD_NATIVE_RUNTIME=OFF`, then
 `cmake --build build/sim --parallel 2` and `ctest --test-dir build/sim`.
+
+## Native recovery
+
+Run the following after the Release build. The controller terminates its own
+SAT-B worker at a computation checkpoint and reassigns the task to SAT-C.
+SAT-A retransmits all input bytes. The controller accepts at most one verified result.
+
+```sh
+build/release/orbit-native demo --scenario crash-recovery
+build/release/orbit-native demo --scenario planned-outage --json
+build/release/orbit-native demo --scenario worker-restart
+build/release/orbit-native demo --scenario stale-result
+build/release/orbit-native demo --scenario duplicate-result
+build/release/orbit-native demo --scenario retry-exhaustion
+```
+
+The last command intentionally exits **4** after three failed attempts.
+Use `--journal build/recovery-events.jsonl` with a new filename to inspect
+the event order. See [fault tolerance](docs/fault-tolerance.md) for timing,
+retry controls and the limits of single-controller recovery.
 
 ## Synthetic scheduling CLI
 

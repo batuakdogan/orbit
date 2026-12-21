@@ -15,7 +15,7 @@ point. Workers cannot reach each other through their inherited sockets.
 Choose 4×4 downsampling over the proposed histogram. It provides a spatially
 verifiable 64 KiB result that exercises multi-frame downlink delivery. A scripted
 outage pauses a live transfer at the current byte offset. The deterministic
-experiments retain their whole-object retry model. A process exit ends the job.
+experiments retain their whole-object retry model. A process exit ends the Phase 6 job. [ADR 005](005-attempt-ownership.md) adds separate recovery scenarios.
 
 ## Consequences
 

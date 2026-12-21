@@ -36,6 +36,7 @@ dist/
 /runs/
 /workloads/
 /native-events*.jsonl
+/recovery-events*.jsonl
 
 # macOS and editor state
 .DS_Store

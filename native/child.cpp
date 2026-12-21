@@ -45,10 +45,12 @@ struct Attributes {
 };
 } // namespace
 
-Child::Child(const std::string& path, Id id, bool fail) : Child(sockets(), path, id, fail) {}
+Child::Child(const std::string& path, Id id, bool fail, std::uint8_t incarnation)
+    : Child(sockets(), path, id, fail, incarnation) {}
 
-Child::Child(std::array<Fd, 2> pair, const std::string& path, Id id, bool fail)
-    : fd_(std::move(pair[0])), id_(id) {
+Child::Child(std::array<Fd, 2> pair, const std::string& path, Id id, bool fail,
+             std::uint8_t incarnation)
+    : incarnation_(incarnation), fd_(std::move(pair[0])), id_(id) {
     Actions actions;
     Attributes attributes;
     // Keep the source descriptor above the remapped descriptors even if stdin was closed.
@@ -82,8 +84,9 @@ Child::Child(std::array<Fd, 2> pair, const std::string& path, Id id, bool fail)
     auto env = environ;
 #endif
     std::string executable = path;
-    std::string role = id == Id::a ? "A" : (fail ? "B-exit" : "B");
-    char* argv[]{executable.data(), role.data(), nullptr};
+    std::string role = id == Id::a ? "A" : id == Id::c ? "C" : (fail ? "B-exit" : "B");
+    auto session = std::to_string(incarnation);
+    char* argv[]{executable.data(), role.data(), incarnation ? session.data() : nullptr, nullptr};
     check(posix_spawn(&pid_, path.c_str(), &actions.value, &attributes.value, argv, env));
     owned_ = true;
 }
@@ -111,8 +114,36 @@ int Child::wait(Limit limit) {
     return WIFEXITED(status_) ? WEXITSTATUS(status_) : -WTERMSIG(status_);
 }
 
-void Child::stop() {
-    const Limit limit{Clock::now() + 1s};
+void Child::signal(int number) {
+    if (!reap() && ::kill(pid_, number) < 0 && errno != ESRCH)
+        throw std::system_error(errno, std::generic_category(), "signal worker");
+}
+
+bool Child::suspend(Limit limit) {
+    signal(SIGSTOP);
+    // Confirm suspension before sending a probe. Otherwise a fast peer can
+    // return a pong before the stop signal has taken effect.
+    while (owned_) {
+        limit.check();
+        const auto rc = ::waitpid(pid_, &status_, WNOHANG | WUNTRACED);
+        if (rc == pid_) {
+            if (WIFSTOPPED(status_))
+                return true;
+            owned_ = false;
+        } else if (rc < 0 && errno != EINTR) {
+            if (errno == ECHILD) {
+                owned_ = false;
+                status_ = -1;
+            } else
+                throw std::system_error(errno, std::generic_category(), "observe suspension");
+        } else
+            ::poll(nullptr, 0, 1);
+    }
+    return false;
+}
+
+void Child::stop(std::chrono::milliseconds timeout) {
+    const Limit limit{Clock::now() + timeout};
     wire().send({Type::stop}, limit);
     (void)wire().expect(Type::stopped, limit);
     if (wait(limit) != 0)

@@ -17,7 +17,7 @@ constexpr std::size_t header_size = 24;
 constexpr int worker_socket = 3;
 constexpr int injected_exit = 42;
 
-enum class Id : std::uint8_t { a = 1, b = 2 };
+enum class Id : std::uint8_t { a = 1, b = 2, c = 3 };
 enum class Type : std::uint8_t {
     hello = 1,
     welcome,
@@ -36,7 +36,13 @@ enum class Type : std::uint8_t {
     accepted,
     stop,
     stopped,
-    error
+    error,
+    ping,
+    pong,
+    assign,
+    bound,
+    checkpoint,
+    replay
 };
 
 struct Header {
@@ -50,8 +56,12 @@ struct Frame {
     Bytes body;
 };
 using Encoded = std::array<std::uint8_t, header_size>;
-Encoded encode(Id id, Header header);
-Header decode(Id id, const Encoded& bytes);
+struct Session {
+    std::uint8_t incarnation{}; // zero selects the original v1 encoding
+    std::uint8_t attempt{1};
+};
+Encoded encode(Id id, Header header, Session session = {});
+Header decode(Id id, const Encoded& bytes, Session session = {});
 
 struct Disconnect : std::runtime_error {
     using std::runtime_error::runtime_error;
@@ -63,9 +73,16 @@ struct Timeout : std::runtime_error {
     Timeout() : runtime_error("native deadline expired") {}
 };
 
+struct Monitor {
+    virtual ~Monitor() = default;
+    virtual void pending(int fd, Deadline since) = 0;
+    virtual void progress(int fd, Type type) = 0;
+    virtual void disconnected(int fd) = 0;
+};
 struct Limit {
     Deadline end;
     const volatile std::sig_atomic_t* cancel{};
+    Monitor* monitor{};
     void check() const;
     int timeout_ms(Deadline wake) const;
 };
@@ -99,7 +116,9 @@ struct Traffic {
 };
 class Wire {
   public:
-    Wire(int fd, Id id, Traffic* traffic = nullptr) : fd_(fd), id_(id), traffic_(traffic) {}
+    Wire(int fd, Id id, Traffic* traffic = nullptr, Session tag = {})
+        : session(tag), fd_(fd), id_(id), traffic_(traffic) {}
+    Session session;
     [[nodiscard]] int fd() const {
         return fd_;
     }

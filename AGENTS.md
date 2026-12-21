@@ -2,9 +2,9 @@
 
 ## Phase boundary
 
-Phase 6 adds [local worker execution](docs/native-worker-runtime.md) alongside
+Phase 7 adds [bounded recovery](docs/fault-tolerance.md) to [local worker execution](docs/native-worker-runtime.md) alongside
 [trace-driven scheduling](docs/orbital-scheduling.md) and the
-[synthetic experiment](docs/scheduling-experiment.md). Start Phase 7 only when explicitly
+[synthetic experiment](docs/scheduling-experiment.md). Start Phase 8 only when explicitly
 requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
 infrastructure. Licensing is pending.
 

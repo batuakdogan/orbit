@@ -36,7 +36,7 @@ std::uint8_t leg(Type type) {
 }
 void validate(Id id, Header h) {
     const auto t = h.type;
-    if ((id != Id::a && id != Id::b) || t < Type::hello || t > Type::error)
+    if ((id != Id::a && id != Id::b && id != Id::c) || t < Type::hello || t > Type::replay)
         throw std::invalid_argument("unknown worker or message type");
     const bool body = t == Type::input || t == Type::result;
     const bool credit = t == Type::pull_input || t == Type::pull_result;
@@ -57,11 +57,21 @@ void validate(Id id, Header h) {
     } else if (t == Type::owned || t == Type::receive) {
         if (h.value > UINT32_MAX)
             throw std::invalid_argument("invalid tile checksum");
+    } else if (t == Type::assign) {
+        if (h.value == 0 || h.value > 255)
+            throw std::invalid_argument("invalid attempt");
+    } else if (t == Type::execute) {
+        if (h.value > 1)
+            throw std::invalid_argument("unsupported execution mode");
+    } else if (t == Type::checkpoint) {
+        if (h.value > UINT32_MAX)
+            throw std::invalid_argument("invalid checkpoint");
     } else if (!credit && t != Type::started && t != Type::computed && h.value != 0)
         throw std::invalid_argument("unexpected control value");
 }
 
 void wait_for(int fd, short events, Limit limit) {
+    const auto since = Clock::now();
     pollfd p{fd, events, 0};
     for (;;) {
         limit.check();
@@ -73,6 +83,8 @@ void wait_for(int fd, short events, Limit limit) {
         }
         if (rc < 0 && errno != EINTR)
             system_failure("poll");
+        if (limit.monitor)
+            limit.monitor->pending(fd, since);
     }
 }
 void transmit(int fd, View remaining, Limit limit, const Forward* gate) {
@@ -92,6 +104,8 @@ void transmit(int fd, View remaining, Limit limit, const Forward* gate) {
                 gate->record(sent);
             remaining = remaining.subspan(sent);
         } else if (n == 0 || errno == EPIPE || errno == ECONNRESET) {
+            if (limit.monitor)
+                limit.monitor->disconnected(fd);
             throw Disconnect("worker disconnected during write");
         } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
             wait_for(fd, POLLOUT, limit);
@@ -108,6 +122,8 @@ void receive(int fd, std::span<std::uint8_t> remaining, Limit limit, bool body) 
             partial = true;
             remaining = remaining.subspan(static_cast<std::size_t>(n));
         } else if (n == 0 || errno == ECONNRESET) {
+            if (limit.monitor)
+                limit.monitor->disconnected(fd);
             if (partial)
                 throw std::runtime_error("truncated IPC frame");
             throw Disconnect("IPC peer closed");
@@ -119,23 +135,36 @@ void receive(int fd, std::span<std::uint8_t> remaining, Limit limit, bool body) 
 }
 } // namespace
 
-Encoded encode(Id id, Header h) {
+Encoded encode(Id id, Header h, Session session) {
+    if (!session.attempt ||
+        (!session.incarnation && (id == Id::c || h.type > Type::error || session.attempt != 1 ||
+                                  (h.type == Type::execute && h.value))))
+        throw std::invalid_argument("invalid protocol session");
     validate(id, h);
-    const std::uint8_t task = h.type >= Type::source && h.type <= Type::accepted ? 1 : 0;
+    const std::uint8_t task = (h.type >= Type::source && h.type <= Type::accepted) ||
+                                      h.type == Type::bound || h.type == Type::replay ||
+                                      h.type == Type::checkpoint
+                                  ? 1
+                                  : 0;
     Encoded data{
         'O',  'R',  1,          static_cast<std::uint8_t>(h.type), static_cast<std::uint8_t>(id),
         task, task, leg(h.type)};
+    if (session.incarnation) {
+        data[1] = session.incarnation;
+        data[2] = 2;
+        data[6] = task ? session.attempt : 0;
+    }
     std::span fields{data};
     put(fields.subspan<8, 4>(), h.offset);
     put(fields.subspan<12, 4>(), h.length);
     put(fields.subspan<16, 8>(), h.value);
     return data;
 }
-Header decode(Id id, const Encoded& bytes) {
+Header decode(Id id, const Encoded& bytes, Session session) {
     const View data = bytes;
     const Header h{static_cast<Type>(bytes[3]), static_cast<std::uint32_t>(get(data.subspan(8, 4))),
                    get(data.subspan(16, 8)), static_cast<std::uint32_t>(get(data.subspan(12, 4)))};
-    if (encode(id, h) != bytes)
+    if (encode(id, h, session) != bytes)
         throw std::invalid_argument("bad protocol magic, version or identifiers");
     return h;
 }
@@ -180,7 +209,7 @@ std::array<Fd, 2> sockets() {
 void Wire::send(Header h, Limit limit, View bytes, const Forward* gate) const {
     if (bytes.size() != h.length)
         throw std::invalid_argument("inconsistent IPC payload length");
-    transmit(fd_, encode(id_, h), limit, nullptr);
+    transmit(fd_, encode(id_, h, session), limit, nullptr);
     transmit(fd_, bytes, limit, gate);
     if (traffic_) {
         traffic_->headers += header_size;
@@ -190,11 +219,13 @@ void Wire::send(Header h, Limit limit, View bytes, const Forward* gate) const {
 Frame Wire::read(Limit limit, std::size_t cap) const {
     Encoded bytes{};
     receive(fd_, bytes, limit, false);
-    const auto h = decode(id_, bytes);
+    const auto h = decode(id_, bytes, session);
     if (h.length > cap)
         throw std::invalid_argument("frame exceeds receiver credit");
     Frame f{h, Bytes(h.length)};
     receive(fd_, f.body, limit, true);
+    if (limit.monitor)
+        limit.monitor->progress(fd_, h.type);
     if (traffic_) {
         traffic_->headers += header_size;
         traffic_->received += f.body.size();
@@ -203,6 +234,10 @@ Frame Wire::read(Limit limit, std::size_t cap) const {
 }
 Frame Wire::expect(Type expected, Limit limit, std::size_t cap) const {
     auto f = read(limit, cap);
+    // An idle probe may precede this request on the same ordered connection.
+    // The supervisor validates and consumes that single outstanding heartbeat.
+    if (limit.monitor && f.header.type == Type::pong && expected != Type::pong)
+        f = read(limit, cap);
     if (f.header.type == Type::error)
         throw std::runtime_error("worker reported protocol or execution error");
     if (f.header.type != expected)

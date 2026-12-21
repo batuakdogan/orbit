@@ -1,4 +1,4 @@
-#include "runtime.hpp"
+#include "recovery.hpp"
 
 #include <charconv>
 #include <fcntl.h>
@@ -23,6 +23,11 @@ extern "C" void cancel(int signal_number) {
 
 constexpr std::string_view usage =
     "Usage: orbit-native demo --scenario local|offload|interruption|worker-exit\n"
+    "       or --scenario "
+    "crash-recovery|planned-outage|worker-restart|stale-result|duplicate-result|retry-exhaustion\n"
+    "       [--attempts N] [--restarts N] [--backoff-ms N] [--max-backoff-ms N] [--multiplier N]\n"
+    "       [--heartbeat-ms N] [--suspect-ms N] [--timeout-ms N] [--deadline-ms N]\n"
+    "       [--restart-ms N] [--startup-ms N] [--shutdown-ms N]\n"
     "       [--json] [--journal NEW_FILE] [--chunk BYTES] [--queue-bytes N] [--max-payload N]\n"
     "       [--input-rate BYTES_PER_SECOND] [--ground-rate BYTES_PER_SECOND]\n"
     "       [--input-open-ms N] [--ground-open-ms N] [--close-ms N --reopen-ms N]\n";
@@ -43,6 +48,7 @@ std::string worker_path() {
 
 struct Options {
     Config config;
+    std::optional<Plan> recovery{};
     bool json{};
     std::string journal{};
 };
@@ -69,9 +75,17 @@ Options parse(std::span<char*> args) {
                                                 {"interruption", Demo::interruption},
                                                 {"worker-exit", Demo::worker_exit}};
     const auto it = scenarios.find(flags["--scenario"]);
-    if (it == scenarios.end())
-        throw std::invalid_argument("missing or unknown scenario");
-    Options options{defaults(it->second)};
+    Options options{defaults(Demo::local)};
+    if (it != scenarios.end())
+        options.config = defaults(it->second);
+    else {
+        for (auto scenario : {Scenario::crash, Scenario::outage, Scenario::restart, Scenario::stale,
+                              Scenario::duplicate, Scenario::exhaustion})
+            if (flags["--scenario"] == scenario_name(scenario))
+                options.recovery = recovery_defaults(scenario);
+        if (!options.recovery)
+            throw std::invalid_argument("missing or unknown scenario");
+    }
     flags.erase("--scenario");
     options.json = flags.erase("--json") != 0;
     if (auto node = flags.extract("--journal"); !node.empty())
@@ -88,7 +102,22 @@ Options parse(std::span<char*> args) {
             throw std::invalid_argument(std::string{"invalid value for "} + key);
         field = v * scale;
     };
-    auto& c = options.config;
+    if (options.recovery) {
+        auto& p = options.recovery->policy;
+        number("--attempts", p.attempts);
+        number("--restarts", p.restarts);
+        number("--backoff-ms", p.backoff_ms);
+        number("--max-backoff-ms", p.max_backoff_ms);
+        number("--multiplier", p.multiplier);
+        number("--restart-ms", p.restart_ms);
+        number("--heartbeat-ms", p.heartbeat_ms);
+        number("--suspect-ms", p.suspect_ms);
+        number("--timeout-ms", p.timeout_ms);
+        number("--deadline-ms", p.deadline_ms);
+        number("--startup-ms", p.startup_ms);
+        number("--shutdown-ms", p.shutdown_ms);
+    }
+    auto& c = options.recovery ? options.recovery->transfer : options.config;
     number("--chunk", c.chunk);
     number("--queue-bytes", c.queue_bytes);
     number("--max-payload", c.max_payload);
@@ -102,7 +131,10 @@ Options parse(std::span<char*> args) {
     }
     if (!flags.empty())
         throw std::invalid_argument("unsupported option " + flags.begin()->first);
-    validate(c);
+    if (options.recovery)
+        validate(*options.recovery);
+    else
+        validate(c);
     return options;
 }
 
@@ -168,6 +200,33 @@ int main(int argc, char** argv) {
             };
         }
         const auto path = worker_path();
+        if (options.recovery) {
+            const auto r = recover(*options.recovery, path, journal, &interrupted);
+            if (options.json)
+                std::cout << r.dump() << '\n';
+            else {
+                for (const auto& session : r.at("sessions"))
+                    std::cout << session.at("worker")
+                              << " incarnation=" << session.at("incarnation")
+                              << " pid=" << session.at("pid") << '\n';
+                for (const auto& step : r.at("attempt_history"))
+                    std::cout << "attempt " << step.at("attempt") << " assigned "
+                              << step.at("worker")
+                              << " input_bytes=" << step.at("input").at("bytes")
+                              << " compute_ns=" << step.at("compute_ns")
+                              << " ground_bytes=" << step.at("ground").at("bytes")
+                              << " outcome=" << step.at("outcome") << '\n';
+                for (const auto& failure : r.at("failure_history"))
+                    std::cout << "detected " << failure << '\n';
+                std::cout << "state=" << r.at("state") << " outcome=" << r.at("outcome")
+                          << " accepted=" << r.at("accepted") << " verified=" << r.at("verified")
+                          << " retransmitted=" << r.at("retransmitted_input_bytes")
+                          << " stale=" << r.at("stale_rejected")
+                          << " duplicate=" << r.at("duplicates_rejected")
+                          << " reaped=" << r.at("reaped") << '\n';
+            }
+            return r.at("verified") == true ? 0 : 4;
+        }
         const auto report = run(options.config, {path, path}, journal, &interrupted);
         if (options.json)
             std::cout << report.dump() << '\n';

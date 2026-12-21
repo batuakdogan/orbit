@@ -94,7 +94,8 @@ if(ORBIT_BUILD_NATIVE_RUNTIME)
   target_link_libraries(orbit-worker PRIVATE orbit_ipc)
   orbit_configure_target(orbit-worker)
 
-  add_library(orbit_runtime STATIC native/child.cpp native/contact.cpp native/runtime.cpp)
+  add_library(orbit_runtime STATIC native/child.cpp native/contact.cpp native/runtime.cpp
+    native/recovery.cpp native/recover.cpp native/supervision.cpp)
   target_link_libraries(orbit_runtime PUBLIC orbit_ipc nlohmann_json::nlohmann_json)
   orbit_configure_target(orbit_runtime)
 
@@ -122,7 +123,7 @@ if(BUILD_TESTING)
 
   if(ORBIT_BUILD_NATIVE_RUNTIME)
     find_package(Threads REQUIRED)
-    add_executable(orbit_native_tests tests/native.cpp)
+    add_executable(orbit_native_tests tests/native.cpp tests/recovery.cpp)
     target_link_libraries(orbit_native_tests PRIVATE orbit_runtime Catch2::Catch2WithMain Threads::Threads)
     target_compile_definitions(orbit_native_tests PRIVATE ORBIT_WORKER_PATH="$<TARGET_FILE:orbit-worker>")
     add_dependencies(orbit_native_tests orbit-worker)
