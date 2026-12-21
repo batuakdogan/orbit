@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented in Phase 1
+## Implemented through Phase 2
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -8,7 +8,10 @@ A separate CTest check launches the built executable and checks its version agai
 the CMake project version. The root uv environment supplies native build tools and
 an offline Python compatibility test under `orbital/tests/`.
 
-The simulation core, scenario format, orbital trace generator and worker runtime are planned.
+The independent [`orbit_sim` library](simulation-engine.md) orders and executes callbacks
+on a checked logical clock. It supports cancellation, stepping, inclusive horizons,
+pause requests, event budgets and a streaming event journal. The tests link the library
+directly. The CLI has no scenario runner. Orbital preprocessing and workers remain planned.
 
 ## Approved design for subsequent phases
 

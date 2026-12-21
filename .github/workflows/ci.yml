@@ -33,7 +33,8 @@ jobs:
       - name: Check formatting and lint
         if: runner.os == 'Linux'
         run: |
-          clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp tests/*.cpp
+          clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+            core/include/orbit/sim/*.hpp core/src/*.cpp tests/*.cpp
           ruff format --check orbital
           ruff check orbital
       - name: Configure, build and test C++

@@ -2,8 +2,8 @@
 
 ## Phase boundary
 
-Phase 1 establishes native tooling, the help/version CLI and dependency checks. Stop at
-the requested phase. Start Phase 2 only when explicitly requested. Avoid empty modules,
+Phase 2 adds the [deterministic engine](docs/simulation-engine.md). The CLI remains
+limited to help and version. Start Phase 3 only when explicitly requested. Avoid empty modules,
 placeholder APIs, fabricated outputs and unrelated infrastructure. Licensing is pending.
 
 Read [the architecture](docs/architecture.md) and linked decisions before changing
@@ -32,7 +32,8 @@ cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
 pytest -q
-clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp tests/*.cpp
+clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+  core/include/orbit/sim/*.hpp core/src/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```

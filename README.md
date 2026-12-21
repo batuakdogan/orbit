@@ -8,10 +8,11 @@ required ground station accepts a result.
 **Research question.** When a satellite generates a task, how does anticipating future
 downlinks affect on-time ground delivery compared with minimizing computation finish time?
 
-**Phase 1 · Engineering foundation.** The native CLI supports help and version reporting.
-The repository includes C++ tests and an offline Python dependency check. Simulation,
-orbital traces, scheduling, worker execution and visualization are planned. There are no
-experiment results yet.
+**Phase 2 · Deterministic simulation engine.** The C++20 library supports logical time,
+ordered events, cancellation, bounded execution and streamed JSON Lines history.
+See the [engine guide and example](docs/simulation-engine.md). The CLI still supports
+only help and version reporting. Satellite models, orbital traces, workload placement,
+worker execution and visualization remain planned.
 
 ## Native setup
 
@@ -69,7 +70,7 @@ ctest --preset debug
 pytest -q
 ```
 
-CTest runs the Catch2 CLI tests and a separate process check of the version string.
+CTest runs Catch2 tests for the engine and CLI, plus a process check of the version string.
 Pytest checks the scientific Python libraries without fetching orbital data. Each
 runner returns a failure if it collects no tests.
 
@@ -101,13 +102,14 @@ arguments return 2 with a usage diagnostic on standard error.
 ## Quality checks
 
 ```sh
-clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp tests/*.cpp
+clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+  core/include/orbit/sim/*.hpp core/src/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```
 
 For optional static analysis, use a separate build directory. This invocation analyzes
-the application without downloading or compiling the test framework.
+the CLI and simulation library without downloading or compiling the test framework.
 
 ```sh
 uv sync --locked --group analysis
