@@ -1,0 +1,48 @@
+{
+  "schema": "orbit.experiment.v1",
+  "synthetic": true,
+  "trace": "tests/fixtures/contacts.json",
+  "station": "G",
+  "horizon_us": 20000000,
+  "policies": [
+    "ecf",
+    "egd"
+  ],
+  "communication": {
+    "pair_bps": 8388608,
+    "ground_bps": 8192,
+    "duplex": "half",
+    "terminal": "per_link",
+    "max_tx": 1,
+    "max_rx": 1
+  },
+  "rates_units_s": [
+    3,
+    2
+  ],
+  "seed": 42,
+  "count": 1,
+  "first_us": 0,
+  "cutoff_us": 1,
+  "deadline_us": 10000000,
+  "sources": [
+    11
+  ],
+  "profiles": [
+    {
+      "id": "analytical",
+      "input_bytes": [
+        1048576,
+        1048576
+      ],
+      "output_bytes": [
+        1024,
+        1024
+      ],
+      "work_units": [
+        6,
+        6
+      ]
+    }
+  ]
+}

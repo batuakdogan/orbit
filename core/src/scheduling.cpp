@@ -41,15 +41,35 @@ bool earlier(const Decision& left, const Decision& right, Policy policy) {
     return std::tie(left.compute_finish, left.executor) <
            std::tie(right.compute_finish, right.executor);
 }
+// Imported samples span at most 120 s and 10^10 m. The signed product fits int64.
+// C++ truncation already rounds a negative quotient toward positive infinity.
+std::int64_t distance(const Contact& contact, Time start) {
+    if (contact.samples.empty())
+        return contact.distance_m;
+    const auto& samples = contact.samples;
+    const auto right = std::ranges::upper_bound(samples, start, {}, &RangeSample::at);
+    if (right == samples.begin() || right == samples.end()) {
+        throw std::out_of_range("range outside half-open contact");
+    }
+    const auto& left = *std::prev(right);
+    const auto elapsed = (start - left.at).us();
+    const auto span = (right->at - left.at).us();
+    const auto product = (right->meters - left.meters) * elapsed;
+    return left.meters + product / span + (product % span > 0);
+}
+
+auto first_unclosed(const std::vector<Contact>& list, Time when) {
+    return std::ranges::upper_bound(list, when, {}, [](const Contact& c) { return c.window.end; });
+}
 } // namespace
 
 sim::Duration computation(const Plan& plan, Satellite node, const Task& task) {
     return rounded_duration({task.work_units, micros}, plan.compute_rate_units_per_second.at(node));
 }
 
-sim::Duration transfer_duration(const Contact& contact, std::int64_t bytes) {
+sim::Duration transfer_duration(const Contact& contact, Time start, std::int64_t bytes) {
     return rounded_duration({bytes, byte_scale}, contact.bitrate_bps) +
-           rounded_duration({contact.distance_m, micros}, light_speed_mps);
+           rounded_duration({distance(contact, start), micros}, light_speed_mps);
 }
 
 std::int64_t serialized_bytes(const Slot& slot, Time stop, std::int64_t bytes) {
@@ -61,25 +81,94 @@ std::int64_t serialized_bytes(const Slot& slot, Time stop, std::int64_t bytes) {
     return elapsed.us() * slot.bitrate_bps / byte_scale;
 }
 
-std::optional<Slot> next_slot(const Plan& plan, Link link, Time ready, std::int64_t bytes) {
-    for (const auto& contact : plan.contacts) {
-        const auto& window = contact.window;
-        if (window.link != link || ready >= window.end) {
+ContactIndex::ContactIndex(const std::vector<Contact>& contacts) {
+    for (const auto& contact : contacts) {
+        const auto& w = contact.window;
+        if (w.link.second && w.link.first >= *w.link.second) {
+            throw std::invalid_argument("a shared pair needs two distinct IDs in ascending order");
+        }
+        auto& list = links_[w.link];
+        if (w.start >= w.end || (!list.empty() && list.back().window.end > w.start) ||
+            contact.bitrate_bps <= 0 || contact.distance_m < 0) {
+            throw std::invalid_argument("invalid, overlapping or unordered contact");
+        }
+        const auto& samples = contact.samples;
+        if (!samples.empty()) {
+            if (samples.front().at != w.start || samples.back().at != w.end) {
+                throw std::invalid_argument("missing contact endpoint sample");
+            }
+            for (std::size_t i = 0; i < samples.size(); ++i) {
+                if (samples[i].meters <= 0 || samples[i].meters > 10'000'000'000) {
+                    throw std::invalid_argument("invalid range in meters");
+                }
+                if (i == 0)
+                    continue;
+                const auto span = (samples[i].at - samples[i - 1].at).us();
+                // Even after meter rounding, arrival must never get earlier by waiting.
+                if (span == 0 || span > 120'000'000 ||
+                    samples[i - 1].meters - samples[i].meters > 299 * span) {
+                    throw std::invalid_argument("invalid range spacing or approach speed");
+                }
+            }
+        }
+        list.push_back(contact);
+    }
+}
+
+const Contact* ContactIndex::find(Link link, Time when) const {
+    const auto it = links_.find(link);
+    if (it == links_.end())
+        return nullptr;
+    const auto next = first_unclosed(it->second, when);
+    return next == it->second.end() ? nullptr : &*next;
+}
+
+std::optional<Interval> ContactIndex::current_or_next(Link link, Time when) const {
+    if (const auto* c = find(link, when))
+        return c->window;
+    return std::nullopt;
+}
+
+std::optional<std::int64_t> ContactIndex::range_m(Link link, Time when) const {
+    if (const auto* c = find(link, when); c && c->window.start <= when)
+        return distance(*c, when);
+    return std::nullopt;
+}
+
+std::vector<Satellite> ContactIndex::neighbors(Satellite node, Time when) const {
+    std::vector<Satellite> result;
+    for (const auto& [link, list] : links_) {
+        if (!link.second || (link.first != node && *link.second != node))
             continue;
-        }
-        const auto start = std::max(ready, window.start);
-        const auto duration = transfer_duration(contact, bytes);
-        if (duration <= window.end - start) {
-            return Slot{start, start + duration, contact.bitrate_bps};
-        }
+        const auto next = first_unclosed(list, when);
+        if (next != list.end() && next->window.start <= when)
+            result.push_back(link.first == node ? *link.second : link.first);
+    }
+    return result;
+}
+
+std::optional<Slot> ContactIndex::next_slot(Link link, Time ready, std::int64_t bytes) const {
+    if (bytes <= 0)
+        throw std::invalid_argument("expected positive payload bytes");
+    const auto it = links_.find(link);
+    if (it == links_.end())
+        return std::nullopt;
+    const auto& list = it->second;
+    for (auto c = first_unclosed(list, ready); c != list.end(); ++c) {
+        const auto start = std::max(ready, c->window.start);
+        const auto duration = transfer_duration(*c, start, bytes);
+        if (duration <= c->window.end - start)
+            return Slot{start, start + duration, c->bitrate_bps};
     }
     return std::nullopt;
 }
 
 Timestamp predict_arrival(const Snapshot& view, Link link, Time ready, std::int64_t bytes) {
+    if (!view.links.contains(link))
+        return std::nullopt;
     const auto available = view.links.at(link);
     if (available) {
-        const auto slot = next_slot(view.plan, link, std::max(ready, *available), bytes);
+        const auto slot = view.index.next_slot(link, std::max(ready, *available), bytes);
         if (slot && slot->arrival <= view.plan.horizon) {
             return slot->arrival;
         }
@@ -88,13 +177,18 @@ Timestamp predict_arrival(const Snapshot& view, Link link, Time ready, std::int6
 }
 
 Decision choose(const Snapshot& view, const Task& task, Policy policy) {
-    const auto local = candidate(view, Satellite::A, view.now, task);
-    if (const auto input = predict_arrival(view, Link::AB, view.now, task.input_bytes)) {
-        const auto remote = candidate(view, Satellite::B, *input, task);
-        if (earlier(remote, local, policy)) {
-            return remote;
-        }
+    auto best = candidate(view, task.source, view.now, task);
+    for (const auto& [node, release] : view.cpu) {
+        if (node == task.source)
+            continue;
+        const auto input =
+            predict_arrival(view, pair_link(task.source, node), view.now, task.input_bytes);
+        if (!input)
+            continue;
+        const auto remote = candidate(view, node, *input, task);
+        if (earlier(remote, best, policy))
+            best = remote;
     }
-    return local;
+    return best;
 }
 } // namespace orbit::experiment

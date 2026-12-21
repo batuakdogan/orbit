@@ -34,6 +34,7 @@ dist/
 /data/
 /traces/
 /runs/
+/workloads/
 
 # macOS and editor state
 .DS_Store

@@ -20,17 +20,19 @@ using Json = nlohmann::json;
 constexpr std::string_view usage =
     "Usage: orbit --help | --version\n"
     "       orbit simulate --scenario FILE --policy ecf|egd [--journal FILE] [--json]\n"
-    "       orbit compare --scenario FILE [--json]\n";
+    "       orbit compare --scenario FILE [--json]\n"
+    "       orbit trace inspect --trace FILE [--dataset FILE] [--json]\n"
+    "       orbit workload generate --config FILE --output FILE [options]\n"
+    "       orbit experiment --config FILE --policy ecf|egd [--journal FILE] [options]\n"
+    "       orbit benchmark --config FILE [options]\n"
+    "Options: --trace FILE --dataset FILE --seed N --count N --pair-bps N --json\n"
+    "Execution: --advance-us N or --event-budget N\n";
 
 struct Options {
     std::string scenario;
     std::optional<Policy> policy;
     std::string journal;
     bool json{};
-};
-
-struct UsageError : std::runtime_error {
-    using std::runtime_error::runtime_error;
 };
 
 Options parse(std::span<const char* const> args) {
@@ -187,7 +189,12 @@ int run(std::span<const char* const> arguments, std::ostream& output, std::ostre
         }
     }
     try {
-        execute(parse(arguments), output);
+        const std::string_view cmd = arguments.empty() ? "" : arguments.front();
+        if (cmd == "trace" || cmd == "workload" || cmd == "experiment" || cmd == "benchmark") {
+            orbital_command(arguments, output);
+        } else {
+            execute(parse(arguments), output);
+        }
         return 0;
     } catch (const UsageError& problem) {
         error << "orbit: " << problem.what() << '\n' << usage;

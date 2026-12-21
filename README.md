@@ -14,8 +14,11 @@ In the nominal case EGD computes later and delivers seven seconds earlier. A hid
 downlink failure reverses the ranking. See the [model and results](docs/scheduling-experiment.md).
 
 **Phase 4 · Orbital preprocessing.** The Python CLI predicts positions and geometric
-contacts from frozen public GP elements. The C++ scheduler still uses synthetic scenarios.
-Trace ingestion, worker execution and visualization remain planned.
+contacts from frozen public GP elements.
+
+**Phase 5 · Trace-driven scheduling.** The C++ simulator compares ECF and EGD on
+the same trace and synthetic workload. See the [paired results](docs/orbital-scheduling.md).
+Workers, WebAssembly and visualization remain planned.
 
 ## Native setup
 
@@ -40,7 +43,7 @@ xcode-select --install
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential git curl ca-certificates
+sudo apt-get install -y build-essential git curl ca-certificates libssl-dev
 ```
 
 ### Both platforms
@@ -136,6 +139,32 @@ Public elements feed SGP4 predictions. The Istanbul site, clearance and range li
 synthetic. Geometric visibility alone cannot establish actual radio or optical links.
 See [orbital mechanics](docs/orbital-mechanics.md) for the measured 24-hour example,
 offline inputs, accuracy limits and convergence checks.
+
+## Trace-driven scheduling
+
+Run the Release build and orbital preprocessing above. From the repository root
+use the same frozen files for all comparisons. No Python process runs during simulation.
+
+```sh
+exe=build/release/orbit
+$exe trace inspect --trace traces/selection.json --dataset data/selection.json
+$exe workload generate --config experiments/baseline.json --trace traces/selection.json \
+  --seed 42 --output workloads/baseline.json
+$exe benchmark --config experiments/baseline.json --trace traces/selection.json \
+  --dataset data/selection.json --seed 42 --json
+$exe experiment --config experiments/baseline.json --trace traces/selection.json \
+  --seed 42 --policy egd --journal runs/egd.jsonl
+```
+
+A benchmark generates the tasks once and gives both policies the same workload.
+The reported workload SHA-256 matches the export for the same seed and inputs. Omit `--json` for a summary. Only `experiment` writes an optional
+orbital journal. Generated files replace their named outputs. The CLI uses CommonCrypto
+on macOS and OpenSSL on Linux for checksums.
+
+For a small offline check with no downloads after building, run
+`build/release/orbit benchmark --config tests/fixtures/config.json`.
+See [orbital scheduling](docs/orbital-scheduling.md) for all variants, exact replay
+requirements and the limitations of the synthetic communication model.
 
 ## Quality checks
 

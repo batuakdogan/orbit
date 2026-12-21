@@ -44,15 +44,13 @@ using sim::Phase;
 constexpr unsigned max_attempts = 3;
 
 std::string label(Link link) {
-    switch (link) {
-    case Link::AB:
+    if (link == Link::AB)
         return "link.AB";
-    case Link::AG:
+    if (link == Link::AG)
         return "link.AG";
-    case Link::BG:
+    if (link == Link::BG)
         return "link.BG";
-    }
-    throw std::logic_error("invalid link");
+    return "link." + name(link.first) + "." + (link.second ? name(*link.second) : "ground");
 }
 
 struct Job {
@@ -75,7 +73,7 @@ struct Job {
     }
 
     std::int64_t payload(Link link) const {
-        return link == Link::AB ? spec.input_bytes : spec.output_bytes;
+        return link.second ? spec.input_bytes : spec.output_bytes;
     }
 };
 
@@ -93,7 +91,7 @@ struct Transfer {
     Engine::Handle completion;
 
     std::string event(const std::string& action) const {
-        return job.event((link == Link::AB ? "input." : "downlink.") + action + "." +
+        return job.event((link.second ? "input." : "downlink.") + action + "." +
                          std::to_string(attempt));
     }
 };
@@ -105,13 +103,22 @@ struct Channel {
 };
 
 struct Resources {
-    std::map<Satellite, Processor> processors{{Satellite::A, {}}, {Satellite::B, {}}};
-    std::map<Link, Channel> channels{{Link::AB, {}}, {Link::AG, {}}, {Link::BG, {}}};
+    std::map<Satellite, Processor> processors;
+    std::map<Link, Channel> channels;
+
+    explicit Resources(const Plan& plan) {
+        for (const auto& [node, rate] : plan.compute_rate_units_per_second) {
+            processors.try_emplace(node);
+            channels.try_emplace(downlink(node));
+        }
+        for (const auto& contact : plan.contacts)
+            channels.try_emplace(contact.window.link);
+    }
 
     // Reproject committed FIFO work at the decision time, using actual progress so far.
     // No future submission, outage schedule or engine handle enters the snapshot.
-    Snapshot snapshot(const Plan& plan, Time now) const {
-        Snapshot view{plan, now, {}, {}};
+    Snapshot snapshot(const Plan& plan, const ContactIndex& index, Time now) const {
+        Snapshot view{plan, index, now, {}, {}};
         std::map<const Job*, Timestamp> inputs;
         for (const auto& [link, channel] : channels) {
             auto& free = view.links[link];
@@ -124,7 +131,7 @@ struct Resources {
                 } else {
                     free = predict_arrival(view, link, now, job->payload(link));
                 }
-                if (link == Link::AB) {
+                if (link.second) {
                     inputs.emplace(job, free);
                 }
             }
@@ -135,10 +142,11 @@ struct Resources {
             const auto output = downlink(node);
             for (const auto* job : cpu.queue) {
                 if (!job->result.compute_start) {
-                    // Input and CPU queues have the same assignment order on B.
+                    // Assignment reserves FIFO position before the input arrives.
                     if (!job->result.input_ready) {
                         const auto arrival = inputs.at(job);
                         if (!arrival) {
+                            free = plan.horizon;
                             view.links[output].reset();
                             break;
                         }
@@ -156,7 +164,7 @@ struct Resources {
 class Experiment {
   public:
     Experiment(Engine& engine, const Plan& plan, Policy policy)
-        : engine_{engine}, plan_{plan}, policy_{policy} {}
+        : engine_{engine}, plan_{plan}, policy_{policy}, index_{plan.contacts}, resources_{plan} {}
 
     void submit(Job& job) {
         engine_.schedule_at(job.spec.submission, Phase::submission, job.event("submit"),
@@ -183,7 +191,8 @@ class Experiment {
             const auto link = outage.link;
             engine_.schedule_at(
                 outage.start, Phase::disruption, label(link) + ".down", [this, link](Engine&) {
-                    auto& channel = resources_.channels.at(link);
+                    // An outage on an otherwise absent link is private until this event.
+                    auto& channel = resources_.channels[link];
                     ++channel.disruptions;
                     if (channel.active) {
                         engine_.schedule_at(engine_.now(), Phase::disruption,
@@ -199,20 +208,34 @@ class Experiment {
         }
     }
 
-    void observe(Job& job, std::vector<Result>& output) {
+    void observe(const Job& job) {
         const auto& result = job.result;
         const std::string deadline =
             result.deadline_met ? (*result.deadline_met ? "met" : "missed") : "pending";
         const auto kind = job.event("final." + std::string{name(result.state)} + "." + deadline);
-        engine_.schedule_at(
-            plan_.horizon, Phase::observation, kind, [this, &job, &output](Engine&) {
-                const auto& input = resources_.channels.at(Link::AB).active;
-                if (input && &input->job == &job) {
-                    job.result.inter_satellite_bytes +=
-                        serialized_bytes(input->slot, plan_.horizon, job.spec.input_bytes);
-                }
-                output.push_back(job.result);
-            });
+        engine_.schedule_at(plan_.horizon, Phase::observation, kind, [](Engine&) {});
+    }
+
+    void inspect(Inspection& state) const {
+        for (const auto& [node, cpu] : resources_.processors) {
+            auto& queue = state.processors[node];
+            for (const auto* job : cpu.queue)
+                queue.push_back(job->spec.id);
+        }
+        for (const auto& [link, channel] : resources_.channels) {
+            const auto window = index_.current_or_next(link, state.now);
+            if (window && window->start <= state.now)
+                state.visible.push_back(*window);
+            if (channel.disruptions)
+                state.disrupted.push_back(link);
+            if (channel.active) {
+                const auto& t = *channel.active;
+                const auto executor = t.job.result.decision.executor;
+                state.transfers.push_back(
+                    {t.job.spec.id, link.second ? t.job.spec.source : executor,
+                     link.second ? std::optional{executor} : std::nullopt, t.slot});
+            }
+        }
     }
 
   private:
@@ -231,7 +254,7 @@ class Experiment {
             auto& job = *submissions_.front();
             submissions_.pop_front();
             const auto decision =
-                choose(resources_.snapshot(plan_, engine_.now()), job.spec, policy_);
+                choose(resources_.snapshot(plan_, index_, engine_.now()), job.spec, policy_);
             const auto action =
                 "assign." + std::string{name(policy_)} + "." + std::string{name(decision.executor)};
             engine_.schedule_at(engine_.now(), Phase::scheduling, job.event(action),
@@ -255,7 +278,7 @@ class Experiment {
                 continue;
             }
             auto& job = *channel.queue.front();
-            const auto slot = next_slot(plan_, link, engine_.now(), job.payload(link));
+            const auto slot = index_.next_slot(link, engine_.now(), job.payload(link));
             if (slot && slot->start == engine_.now()) {
                 const Transfer transfer{job, link, job.attempts + 1, *slot, {}};
                 engine_.schedule_at(engine_.now(), Phase::scheduling, transfer.event("start"),
@@ -268,12 +291,13 @@ class Experiment {
         job.transition<State::submitted>(State::assigned);
         job.result.decision = decision;
         resources_.processors.at(decision.executor).queue.push_back(&job);
-        if (decision.executor == Satellite::A) {
+        if (decision.executor == job.spec.source) {
             job.result.input_ready = engine_.now();
             job.transition<State::assigned>(State::ready);
         } else {
             job.transition<State::assigned>(State::waiting_input);
-            resources_.channels.at(Link::AB).queue.push_back(&job);
+            resources_.channels.at(pair_link(job.spec.source, decision.executor))
+                .queue.push_back(&job);
         }
     }
 
@@ -305,7 +329,7 @@ class Experiment {
         if (channel.active || channel.disruptions || transfer.attempt > max_attempts) {
             throw std::logic_error("invalid transfer admission");
         }
-        if (transfer.link == Link::AB) {
+        if (transfer.link.second) {
             job.transition<State::waiting_input>(State::transferring_input);
         } else {
             job.transition<State::waiting_downlink>(State::downlinking);
@@ -315,7 +339,7 @@ class Experiment {
         }
         transfer.completion =
             engine_.schedule_at(transfer.slot.arrival, Phase::completion,
-                                transfer.event(transfer.link == Link::AB ? "arrive" : "accept"),
+                                transfer.event(transfer.link.second ? "arrive" : "accept"),
                                 [this, link = transfer.link, attempt = transfer.attempt,
                                  &job](Engine&) { complete(link, job, attempt); });
         channel.active.emplace(transfer);
@@ -328,12 +352,13 @@ class Experiment {
             throw std::logic_error("stale transfer completion");
         }
         auto& result = job.result;
-        if (link == Link::AB) {
+        if (link.second) {
             job.transition<State::transferring_input>(State::ready);
             result.input_ready = engine_.now();
             result.inter_satellite_bytes += job.spec.input_bytes;
         } else {
             job.transition<State::downlinking>(State::delivered);
+            result.downlink_bytes += job.spec.output_bytes;
             result.delivery = engine_.now();
             result.latency = engine_.now() - job.spec.submission;
             result.deadline_met = engine_.now() <= job.spec.deadline;
@@ -362,14 +387,15 @@ class Experiment {
         job.result.wasted_bytes += wasted;
         ++job.result.interruptions;
         const bool exhausted = active.attempt == max_attempts;
-        if (link == Link::AB) {
+        if (link.second) {
             job.result.inter_satellite_bytes += wasted;
             job.transition<State::transferring_input>(exhausted ? State::failed
                                                                 : State::waiting_input);
             if (exhausted) {
-                std::erase(resources_.processors.at(Satellite::B).queue, &job);
+                std::erase(resources_.processors.at(job.result.decision.executor).queue, &job);
             }
         } else {
+            job.result.downlink_bytes += wasted;
             job.transition<State::downlinking>(exhausted ? State::failed : State::waiting_downlink);
         }
         if (exhausted) {
@@ -382,34 +408,97 @@ class Experiment {
     Engine& engine_;
     const Plan& plan_;
     Policy policy_;
+    const ContactIndex index_;
     Resources resources_;
     std::deque<Job*> submissions_;
     bool scheduled_{};
 };
 } // namespace
 
-std::vector<Result> simulate(const Scenario& scenario, Policy policy, std::ostream* journal) {
-    validate(scenario);
+struct Session::Impl {
+    const Scenario scenario;
+    Policy policy;
     std::vector<Job> jobs;
-    jobs.reserve(scenario.tasks.size());
-    for (const auto& task : scenario.tasks) {
-        jobs.emplace_back(task);
+    Engine engine;
+    Experiment run;
+    std::uint64_t events{};
+    bool done{};
+
+    Impl(Scenario input, Policy selected, std::ostream* journal)
+        : scenario(std::move(input)), policy(selected),
+          engine(journal ? Engine{*journal} : Engine{}), run(engine, scenario.plan, policy) {
+        validate(scenario);
+        jobs.reserve(scenario.tasks.size());
+        run.contacts(scenario.outages);
+        for (const auto& task : scenario.tasks) {
+            run.submit(jobs.emplace_back(task));
+        }
+        engine.schedule_at(scenario.plan.horizon, Phase::observation, "observe", [this](Engine&) {
+            for (const auto& job : jobs)
+                run.observe(job);
+            engine.schedule_at(scenario.plan.horizon, Phase::observation, "finished",
+                               [this](Engine&) { done = true; });
+        });
     }
-    std::vector<Result> results;
-    auto engine = journal ? Engine{*journal} : Engine{};
-    Experiment run{engine, scenario.plan, policy};
-    run.contacts(scenario.outages);
-    for (auto& job : jobs) {
-        run.submit(job);
-    }
-    engine.run_until(scenario.plan.horizon);
-    for (auto& job : jobs) {
-        run.observe(job, results);
-    }
-    engine.run_until(scenario.plan.horizon);
-    if (engine.journal_failed()) {
+};
+
+Session::Session(Scenario scenario, Policy policy, std::ostream* journal)
+    : impl_(std::make_unique<Impl>(std::move(scenario), policy, journal)) {}
+Session::~Session() = default;
+Time Session::now() const {
+    return impl_->engine.now();
+}
+bool Session::finished() const {
+    return impl_->done;
+}
+const Scenario& Session::scenario() const {
+    return impl_->scenario;
+}
+Policy Session::policy() const {
+    return impl_->policy;
+}
+
+sim::RunResult Session::advance(Time until, std::optional<std::uint64_t> budget) {
+    const auto result = impl_->engine.run_until(std::min(until, scenario().plan.horizon), budget);
+    impl_->events += result.executed;
+    if (impl_->engine.journal_failed())
         throw std::runtime_error("failed to write event journal");
+    return result;
+}
+
+sim::RunResult Session::process(std::uint64_t budget) {
+    return advance(scenario().plan.horizon, budget);
+}
+
+void Session::finish() {
+    advance(scenario().plan.horizon);
+}
+
+Inspection Session::inspect() const {
+    Inspection state;
+    state.now = now();
+    state.events = impl_->events;
+    impl_->run.inspect(state);
+    for (const auto& job : impl_->jobs) {
+        if (job.result.state == State::pending)
+            continue;
+        auto& result = state.tasks.emplace_back(job.result);
+        for (const auto& t : state.transfers) {
+            if (t.task != result.id)
+                continue;
+            if (t.to)
+                result.inter_satellite_bytes +=
+                    serialized_bytes(t.slot, state.now, job.spec.input_bytes);
+            else
+                result.downlink_bytes += serialized_bytes(t.slot, state.now, job.spec.output_bytes);
+        }
     }
-    return results;
+    return state;
+}
+
+std::vector<Result> simulate(const Scenario& scenario, Policy policy, std::ostream* journal) {
+    Session session{scenario, policy, journal};
+    session.finish();
+    return session.inspect().tasks;
 }
 } // namespace orbit::experiment

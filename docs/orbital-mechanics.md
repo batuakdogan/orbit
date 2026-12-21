@@ -2,7 +2,8 @@
 
 ORBIT turns public general perturbations (GP) elements into predicted geometry.
 The station and link limits are synthetic. These predictions establish neither
-current telemetry nor operational connectivity. No C++ scheduler reads this trace yet.
+current telemetry nor operational connectivity. The [C++ experiment](orbital-scheduling.md)
+imports these windows offline.
 
 ## Freeze once, run offline
 
@@ -110,23 +111,13 @@ The validator checks structure, intervals, units and samples, without repropagat
 Generation UTC and runtime appear only on the console. Preserve the software versions
 and frozen inputs for byte-level repeats on the same environment.
 
-## Phase 5 integration constraints
+## Scheduling integration
 
-- Map numeric NORAD IDs explicitly to A and B and the case-sensitive station ID
-  to G. Require distinct satellites, reject unknown endpoints and keep the mapping
-  identical across policy runs. A ground window permits a satellite-to-G downlink.
-- Each sorted pair encodes symmetric geometry once. Select the A→B direction
-  explicitly regardless of numeric order. Reverse service and shared radio capacity
-  need separate modeling decisions. Supply positive synthetic bitrates per directed
-  link outside the trace. Geometry carries no terminal capability.
-- Preserve the UTC origin, signed 64-bit relative microseconds and half-open windows.
-  Phase 3 requires serialization plus propagation to fit, including arrival at close.
-  The closing sample never authorizes a start. Keep hidden outages separate.
-- Phase 3 assumes one constant distance per contact. Specify how to bound or estimate
-  range during transfer before integration. Never add the exported delay twice or
-  split a physical window at sample ticks in a way that prevents crossing a tick.
-  At 20 s spacing, linear midpoint estimates differed from direct propagation by up
-  to 5.98 km on ground links and 94.47 km on pairs. These are sample errors, not bounds.
+The [trace adapter](orbital-scheduling.md) preserves catalog IDs and the station
+name. It adds synthetic bitrates and a single shared resource for each symmetric
+pair. It interpolates range at transfer start. At 20 s spacing, linear midpoint
+estimates differed from direct propagation by up to 5.98 km on ground links and
+94.47 km on pairs in this example. These are empirical discrepancies, not bounds.
 
 ## Evidence
 

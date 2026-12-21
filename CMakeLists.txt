@@ -56,11 +56,25 @@ target_compile_features(orbit_sim INTERFACE cxx_std_20)
 orbit_configure_target(orbit_sim)
 
 add_library(orbit_experiment STATIC
-  core/src/scenario.cpp core/src/scheduling.cpp core/src/experiment.cpp)
-target_link_libraries(orbit_experiment PUBLIC orbit_sim PRIVATE nlohmann_json::nlohmann_json)
+  core/src/scenario.cpp core/src/scheduling.cpp core/src/experiment.cpp
+  core/src/trace.cpp core/src/workload.cpp core/src/metrics.cpp)
+target_link_libraries(orbit_experiment PUBLIC orbit_sim nlohmann_json::nlohmann_json)
 orbit_configure_target(orbit_experiment)
 
-add_library(orbit_cli STATIC apps/orbit/cli.cpp)
+include(CTest)
+option(ORBIT_BUILD_CLI "Build the native CLI and its checksum adapter" ON)
+if(NOT ORBIT_BUILD_CLI)
+  if(BUILD_TESTING)
+    message(FATAL_ERROR "The regression suite requires ORBIT_BUILD_CLI. Use BUILD_TESTING=OFF for a library-only build.")
+  endif()
+  return()
+endif()
+
+add_library(orbit_cli STATIC apps/orbit/cli.cpp apps/orbit/orbital_cli.cpp)
+if(NOT APPLE)
+  find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+  target_link_libraries(orbit_cli PRIVATE OpenSSL::Crypto)
+endif()
 target_link_libraries(orbit_cli PRIVATE orbit_experiment nlohmann_json::nlohmann_json)
 target_include_directories(orbit_cli PUBLIC apps)
 target_compile_definitions(orbit_cli PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
@@ -70,7 +84,6 @@ add_executable(orbit apps/orbit/main.cpp)
 target_link_libraries(orbit PRIVATE orbit_cli)
 orbit_configure_target(orbit)
 
-include(CTest)
 if(BUILD_TESTING)
   FetchContent_Declare(Catch2
     URL https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1
@@ -78,10 +91,11 @@ if(BUILD_TESTING)
   FetchContent_MakeAvailable(Catch2)
 
   add_executable(orbit_tests tests/cli.cpp tests/engine.cpp tests/determinism.cpp
-    tests/experiment.cpp tests/experiment_io.cpp)
+    tests/experiment.cpp tests/experiment_io.cpp tests/orbital.cpp)
   target_link_libraries(orbit_tests PRIVATE orbit_cli orbit_experiment
     nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
-  target_compile_definitions(orbit_tests PRIVATE ORBIT_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
+  target_compile_definitions(orbit_tests PRIVATE ORBIT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
+    ORBIT_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
   orbit_configure_target(orbit_tests)
   include("${catch2_SOURCE_DIR}/extras/Catch.cmake")
   catch_discover_tests(orbit_tests)

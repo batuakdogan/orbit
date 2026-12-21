@@ -1,6 +1,6 @@
 #include "scheduling.hpp"
 
-#include <nlohmann/json.hpp>
+#include "json_input.hpp"
 
 #include <algorithm>
 #include <initializer_list>
@@ -11,29 +11,7 @@
 
 namespace orbit::experiment {
 namespace {
-using Json = nlohmann::json;
-
-void require(bool condition, const std::string& message) {
-    if (!condition) {
-        throw std::invalid_argument(message);
-    }
-}
-
-void fields(const Json& object, std::initializer_list<const char*> keys) {
-    require(object.is_object(), "expected JSON object");
-    for (const auto* key : keys) {
-        require(object.contains(key), std::string{"missing field: "} + key);
-    }
-    require(object.size() == keys.size(), "unexpected scenario field");
-}
-
-std::int64_t integer(const Json& object, const char* key) {
-    const auto& value = object.at(key);
-    require(value.is_number_unsigned() &&
-                value.get<std::uint64_t>() <= std::numeric_limits<std::int64_t>::max(),
-            std::string{key} + " must be a nonnegative signed 64-bit integer");
-    return value.get<std::int64_t>();
-}
+using namespace input;
 
 Link link(const Json& value) {
     if (value.at("source") == "A" && value.at("destination") == "B") {
@@ -60,49 +38,37 @@ void check_interval(const Interval& window, std::map<Link, Time>& ends) {
     previous = window.end;
 }
 
-bool identifier(std::string_view value) {
-    constexpr std::string_view allowed =
-        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
-    return !value.empty() && value.find_first_not_of(allowed) == std::string_view::npos;
-}
-
-Json parse(std::istream& source) {
-    // The default DOM parser would silently overwrite earlier values for a repeated key.
-    std::vector<std::set<std::string>> keys;
-    return Json::parse(source, [&](int depth, Json::parse_event_t event, const Json& value) {
-        require(depth <= 8, "scenario nesting too deep");
-        if (event == Json::parse_event_t::object_start) {
-            keys.emplace_back();
-        } else if (event == Json::parse_event_t::key) {
-            const auto& key = value.get_ref<const std::string&>();
-            require(keys.back().insert(key).second, "duplicate JSON field: " + key);
-        } else if (event == Json::parse_event_t::object_end) {
-            keys.pop_back();
-        }
-        return true;
-    });
-}
 } // namespace
 
 void validate(const Scenario& scenario) {
     require(identifier(scenario.name), "invalid scenario name");
     const auto& plan = scenario.plan;
     require(plan.horizon > Time{}, "horizon_us must be positive");
-    for (auto node : {Satellite::A, Satellite::B}) {
-        require(plan.compute_rate_units_per_second.at(node) > 0, "compute rate must be positive");
+    const auto& rates = plan.compute_rate_units_per_second;
+    require(!rates.empty() && identifier(plan.station), "missing processors or ground station");
+    for (const auto& [node, rate] : rates) {
+        require(rate > 0, "compute rate must be positive");
     }
+    const auto valid_link = [&](Link edge) {
+        require(rates.contains(edge.first) &&
+                    (!edge.second || (edge.first < *edge.second && rates.contains(*edge.second))),
+                "unknown or noncanonical link");
+    };
     std::map<Link, Time> ends;
     for (const auto& contact : plan.contacts) {
+        valid_link(contact.window.link);
         check_interval(contact.window, ends);
         require(contact.bitrate_bps > 0, "bitrate_bps must be positive");
         require(contact.distance_m >= 0, "distance_m cannot be negative");
     }
     ends.clear();
     for (const auto& outage : scenario.outages) {
+        valid_link(outage.link);
         check_interval(outage, ends);
     }
 
     require(!scenario.tasks.empty(), "expected at least one task");
+    std::int64_t largest_input = 0, largest_output = 0;
     std::set<std::string> ids;
     for (const auto& task : scenario.tasks) {
         require(identifier(task.id) && ids.insert(task.id).second, "invalid or repeated task id");
@@ -110,12 +76,19 @@ void validate(const Scenario& scenario) {
                 "submission_us exceeds horizon_us or deadline_us");
         require(task.input_bytes > 0 && task.output_bytes > 0 && task.work_units > 0,
                 "input_bytes, output_bytes and work_units must be positive");
-        for (auto node : {Satellite::A, Satellite::B}) {
+        require(rates.contains(task.source) && task.destination == plan.station,
+                "unknown task source or destination");
+        for (const auto& [node, rate] : rates) {
             (void)(task.submission + computation(plan, node, task));
         }
-        for (const auto& contact : plan.contacts) {
-            (void)transfer_duration(contact, contact.window.link == Link::AB ? task.input_bytes
-                                                                             : task.output_bytes);
+        largest_input = std::max(largest_input, task.input_bytes);
+        largest_output = std::max(largest_output, task.output_bytes);
+    }
+    // Check scaling once per channel window, independent of the task count.
+    for (const auto& contact : plan.contacts) {
+        if (contact.samples.empty()) {
+            (void)transfer_duration(contact, contact.window.start,
+                                    contact.window.link.second ? largest_input : largest_output);
         }
     }
 }

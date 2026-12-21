@@ -1,0 +1,129 @@
+{
+  "schema": "orbit.contacts.v1",
+  "dataset_id": "gp-3b39f400a45fb27c",
+  "dataset_sha256": "3b39f400a45fb27c65342e9a59d25999a37a16118c33659fe6c5b62122ee0fff",
+  "start_utc": "2026-01-01T00:00:00.000000Z",
+  "software": {
+    "numpy": "synthetic",
+    "python": "synthetic",
+    "sgp4": "synthetic",
+    "skyfield": "synthetic"
+  },
+  "catalog_ids": [
+    11,
+    22
+  ],
+  "ground_only": false,
+  "model": {
+    "propagation": "SGP4 WGS72",
+    "native": "TEME",
+    "intermediate": "GCRS",
+    "geometry": "ITRS",
+    "time_data": "Skyfield builtin",
+    "polar_motion": false,
+    "refraction": false,
+    "earth": "WGS84",
+    "semi_axes_m": [
+      6378137.0,
+      6378137.0,
+      6356752.314245179
+    ],
+    "clearance": "expand axes",
+    "tangency_guard": 1e-12,
+    "light_speed_m_s": 299792458,
+    "intervals": "[start_us,end_us)",
+    "search": "grid-extrema-bisection-v1",
+    "tolerance_us": 1000,
+    "range_model": "ceiling meters at endpoints and grid ticks",
+    "units": {
+      "time": "us",
+      "range": "m",
+      "angle": "deg",
+      "speed": "m/s"
+    },
+    "symmetric_pairs": true
+  },
+  "settings": {
+    "station": {
+      "id": "G",
+      "latitude_deg": 0,
+      "longitude_deg": 0,
+      "height_m": 0,
+      "mask_deg": 10
+    },
+    "max_range_m": 2500000,
+    "clearance_m": 0,
+    "max_age_days": 7,
+    "step_s": 20,
+    "horizon_us": 20000000
+  },
+  "ground": [
+    {
+      "catalog_id": 11,
+      "station_id": "G",
+      "max_elevation_deg": 45,
+      "start_us": 12000000,
+      "end_us": 18000000,
+      "duration_us": 6000000,
+      "samples": [
+        {
+          "at_us": 12000000,
+          "range_m": 900000,
+          "delay_us": 3003
+        },
+        {
+          "at_us": 18000000,
+          "range_m": 900000,
+          "delay_us": 3003
+        }
+      ]
+    },
+    {
+      "catalog_id": 22,
+      "station_id": "G",
+      "max_elevation_deg": 45,
+      "start_us": 5000000,
+      "end_us": 10000000,
+      "duration_us": 5000000,
+      "samples": [
+        {
+          "at_us": 5000000,
+          "range_m": 900000,
+          "delay_us": 3003
+        },
+        {
+          "at_us": 10000000,
+          "range_m": 900000,
+          "delay_us": 3003
+        }
+      ]
+    }
+  ],
+  "inter_satellite": [
+    {
+      "pair": [
+        11,
+        22
+      ],
+      "start_us": 0,
+      "end_us": 6000000,
+      "duration_us": 6000000,
+      "samples": [
+        {
+          "at_us": 0,
+          "range_m": 1500000,
+          "delay_us": 5004
+        },
+        {
+          "at_us": 6000000,
+          "range_m": 1500000,
+          "delay_us": 5004
+        }
+      ]
+    }
+  ],
+  "sampled_separation_m": [
+    1500000,
+    3000000
+  ]
+}

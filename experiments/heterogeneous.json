@@ -1,0 +1,76 @@
+{
+  "schema": "orbit.experiment.v1",
+  "synthetic": true,
+  "trace": "traces/demo-24h.json",
+  "station": "ISTANBUL",
+  "horizon_us": 86400000000,
+  "policies": [
+    "ecf",
+    "egd"
+  ],
+  "communication": {
+    "pair_bps": 100000000,
+    "ground_bps": 20000000,
+    "duplex": "half",
+    "terminal": "per_link",
+    "max_tx": 1,
+    "max_rx": 1
+  },
+  "rates_units_s": [
+    50,
+    150
+  ],
+  "seed": 42,
+  "count": 1000,
+  "first_us": 0,
+  "cutoff_us": 64800000000,
+  "deadline_us": 14400000000,
+  "sources": "all",
+  "profiles": [
+    {
+      "id": "image",
+      "input_bytes": [
+        8000000,
+        32000000
+      ],
+      "output_bytes": [
+        128000,
+        1000000
+      ],
+      "work_units": [
+        1000,
+        5000
+      ]
+    },
+    {
+      "id": "telemetry",
+      "input_bytes": [
+        4000,
+        64000
+      ],
+      "output_bytes": [
+        128,
+        1024
+      ],
+      "work_units": [
+        50,
+        250
+      ]
+    },
+    {
+      "id": "analysis",
+      "input_bytes": [
+        1000000,
+        4000000
+      ],
+      "output_bytes": [
+        16000,
+        128000
+      ],
+      "work_units": [
+        10000,
+        30000
+      ]
+    }
+  ]
+}

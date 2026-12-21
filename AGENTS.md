@@ -2,8 +2,9 @@
 
 ## Phase boundary
 
-Phase 4 adds [offline orbital preprocessing](docs/orbital-mechanics.md) alongside the
-[synthetic experiment](docs/scheduling-experiment.md). Start Phase 5 only when explicitly
+Phase 5 connects [offline orbital preprocessing](docs/orbital-mechanics.md) to
+[trace-driven scheduling](docs/orbital-scheduling.md) alongside the
+[synthetic experiment](docs/scheduling-experiment.md). Start Phase 6 only when explicitly
 requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
 infrastructure. Licensing is pending.
 

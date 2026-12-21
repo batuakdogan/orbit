@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 4
+## Implemented through Phase 5
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -17,11 +17,13 @@ the outage schedule. The CLI reports task outcomes and can stream a single run's
 
 The separate [Python pipeline](orbital-mechanics.md) freezes small public GP selections,
 propagates them offline and exports versioned contact windows with time-tagged ranges.
-The C++ experiments still use synthetic inputs. No runtime network fetch is required.
+[Trace-driven scheduling](orbital-scheduling.md) combines these predicted windows
+with synthetic resources and workloads in the same experiment library. A session
+can advance by timestamp or event count. No runtime network fetch is required.
 
 ## Approved design for subsequent phases
 
-Trace ingestion and workers remain planned. The intended data flow is
+Worker execution remains planned. The two paths are
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan
@@ -35,6 +37,8 @@ scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ w
   simulation from real computation, communication and process timing.
 - [ADR 002 — Orbital inputs and delivery](decisions/002-delivery.md) sets the scientific
   assumptions, workload path, scheduling comparison and completion criterion.
+- [ADR 003 — Portable experiment boundary](decisions/003-portability.md) separates
+  native services and planned browser execution from the shared simulation.
 
 The simulator runs headlessly. A later mission control interface will consume actual
 trace samples and recorded state. Display interpolation must never produce a contact,
