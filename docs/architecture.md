@@ -1,0 +1,54 @@
+# ORBIT architecture and phase gates
+
+## Implemented in Phase 1
+
+CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
+passes arguments and streams to the library. Catch2 exercises the same command handler.
+A separate CTest check launches the built executable and checks its version against
+the CMake project version. The root uv environment supplies native build tools and
+an offline Python compatibility test under `orbital/tests/`.
+
+The simulation core, scenario format, orbital trace generator and worker runtime are planned.
+
+## Approved design for subsequent phases
+
+The first experiment will ask whether anticipating downlinks improves on-time delivery
+of satellite-generated results. The planned data flow is
+
+```text
+public GP snapshot → offline Python preprocessing → frozen contact plan
+                                                          ↓
+frozen workloads + failure schedule → deterministic C++ engine → experiment artifacts
+
+scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ workers
+```
+
+- [ADR 001 — Time and execution boundaries](decisions/001-execution.md) separates the
+  simulation from real computation, communication and process timing.
+- [ADR 002 — Orbital inputs and delivery](decisions/002-delivery.md) sets the scientific
+  assumptions, workload path, scheduling comparison and completion criterion.
+
+The simulator will run headlessly. A later mission control interface will consume actual
+trace samples and recorded state. Display interpolation must never produce a contact,
+task transition or metric.
+
+## Approved sequence
+
+| Phase | Required evidence before advancing |
+| --- | --- |
+| 0 · Architecture | Reviewed research question, assumptions and design decisions |
+| 1 · Foundation | Reproducible native build, CLI tests, Python checks and CI configuration |
+| 2 · Deterministic engine | Stable logical time, event ordering, cancellation and repeatable journals |
+| 3 · Analytical comparison | Hand-verifiable synthetic contacts, resources, tasks and both placement policies |
+| 4 · Orbital preprocessing | Reference vectors, frame checks, contact convergence and offline export |
+| 5 · Integrated experiment | Matched policy runs on identical frozen inputs with auditable decisions |
+| 6 · Worker execution | Two local processes, gated payloads and independently verified computation |
+| 7 · Reliability | Partitions, process exits, bounded retries and rejection of stale results |
+| 8 · Extended models | Additional baselines, energy, storage and shared terminal contention |
+| 9 · Mission control | Offline playback and inspection consistent with recorded state |
+| 10 · Scaling | Measured bottlenecks and equivalence tests for optimizations |
+| 11 · Research release | External reproduction, licensing review, attribution and published limitations |
+
+The initial demonstration targets Phases 1–6 and selected disruption handling from
+Phase 7. Each phase owns its tests and documentation. Record measurements and events
+as the corresponding behavior becomes available.

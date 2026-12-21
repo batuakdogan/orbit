@@ -1,0 +1,32 @@
+[project]
+name = "orbit-development"
+version = "0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "numpy==2.5.5",
+    "sgp4==2.27",
+    "skyfield==1.55",
+]
+
+[dependency-groups]
+dev = [
+    "clang-format==23.1.8",
+    "cmake==4.5.1",
+    "ninja==1.13.2",
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
+analysis = ["clang-tidy==23.1.8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["orbital/tests"]
+addopts = "--strict-config --strict-markers"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

@@ -1,0 +1,72 @@
+cmake_minimum_required(VERSION 3.25)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "Use an out-of-source build, e.g. cmake --preset debug")
+endif()
+
+project(orbit VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+set(ORBIT_SANITIZERS "" CACHE STRING "Comma-separated sanitizers: address, undefined, or both")
+set_property(CACHE ORBIT_SANITIZERS PROPERTY STRINGS "" "address" "undefined" "address,undefined")
+option(ORBIT_CLANG_TIDY "Run clang-tidy while compiling ORBIT targets" OFF)
+
+if(ORBIT_CLANG_TIDY)
+  find_program(ORBIT_CLANG_TIDY_EXE NAMES clang-tidy REQUIRED)
+  set(orbit_tidy_command "${ORBIT_CLANG_TIDY_EXE}" --quiet)
+  if(APPLE AND NOT CMAKE_OSX_SYSROOT)
+    # Standalone LLVM tools do not inherit Apple Clang's implicit SDK path.
+    execute_process(COMMAND xcrun --sdk macosx --show-sdk-path
+      OUTPUT_VARIABLE macos_sdk OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    list(APPEND orbit_tidy_command --extra-arg=-isysroot "--extra-arg=${macos_sdk}")
+  endif()
+endif()
+
+function(orbit_configure_target target)
+  target_compile_features(${target} PRIVATE cxx_std_20)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "^(AppleClang|Clang|GNU)$")
+    target_compile_options(${target} PRIVATE
+      -Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow)
+    if(ORBIT_SANITIZERS)
+      target_compile_options(${target} PRIVATE
+        "-fsanitize=${ORBIT_SANITIZERS}" -fno-omit-frame-pointer -fno-sanitize-recover=all)
+      target_link_options(${target} PRIVATE "-fsanitize=${ORBIT_SANITIZERS}")
+    endif()
+  elseif(ORBIT_SANITIZERS)
+    message(FATAL_ERROR "ORBIT_SANITIZERS requires a Clang or GCC toolchain")
+  endif()
+
+  if(ORBIT_CLANG_TIDY)
+    set_property(TARGET ${target} PROPERTY CXX_CLANG_TIDY "${orbit_tidy_command}")
+  endif()
+endfunction()
+
+add_library(orbit_cli STATIC apps/orbit/cli.cpp)
+target_include_directories(orbit_cli PUBLIC apps)
+target_compile_definitions(orbit_cli PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
+orbit_configure_target(orbit_cli)
+
+add_executable(orbit apps/orbit/main.cpp)
+target_link_libraries(orbit PRIVATE orbit_cli)
+orbit_configure_target(orbit)
+
+include(CTest)
+if(BUILD_TESTING)
+  include(FetchContent)
+  FetchContent_Declare(Catch2
+    URL https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1
+    URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d)
+  FetchContent_MakeAvailable(Catch2)
+
+  add_executable(orbit_tests tests/cli.cpp)
+  target_link_libraries(orbit_tests PRIVATE orbit_cli Catch2::Catch2WithMain)
+  orbit_configure_target(orbit_tests)
+  include("${catch2_SOURCE_DIR}/extras/Catch.cmake")
+  catch_discover_tests(orbit_tests)
+
+  add_test(NAME "CLI version matches the CMake project"
+    COMMAND "${CMAKE_COMMAND}" "-DORBIT=$<TARGET_FILE:orbit>"
+      "-DVERSION=${PROJECT_VERSION}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/version.cmake")
+endif()

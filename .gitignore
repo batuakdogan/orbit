@@ -1,0 +1,45 @@
+# Native builds and local CMake configuration
+/build/
+/cmake-build-*/
+/out/
+/CMakeUserPresets.json
+compile_commands.json
+CMakeCache.txt
+CMakeFiles/
+Testing/
+_deps/
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+*.profraw
+*.profdata
+
+# Local Python environments, caches and packages
+.venv/
+venv/
+.env
+.env.local
+.uv-cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+dist/
+
+# Local data and experiment output. Keep small test fixtures tracked.
+/data/raw/
+/data/generated/
+/runs/
+
+# macOS and editor state
+.DS_Store
+._*
+.idea/
+.vscode/
+.cache/
+*.swp
+*~
