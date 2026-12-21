@@ -2,9 +2,10 @@
 
 ## Phase boundary
 
-Phase 2 adds the [deterministic engine](docs/simulation-engine.md). The CLI remains
-limited to help and version. Start Phase 3 only when explicitly requested. Avoid empty modules,
-placeholder APIs, fabricated outputs and unrelated infrastructure. Licensing is pending.
+Phase 3 runs the [synthetic experiment](docs/scheduling-experiment.md) on the
+[deterministic engine](docs/simulation-engine.md). Start Phase 4 only when explicitly
+requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
+infrastructure. Licensing is pending.
 
 Read [the architecture](docs/architecture.md) and linked decisions before changing
 runtime contracts. Keep deterministic logical time separate from measured worker time.
@@ -33,7 +34,8 @@ cmake --build --preset debug
 ctest --preset debug
 pytest -q
 clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
-  core/include/orbit/sim/*.hpp core/src/*.cpp tests/*.cpp
+  core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
+  core/src/*.hpp core/src/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```

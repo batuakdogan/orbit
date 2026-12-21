@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 2
+## Implemented through Phase 3
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -11,12 +11,13 @@ an offline Python compatibility test under `orbital/tests/`.
 The independent [`orbit_sim` library](simulation-engine.md) orders and executes callbacks
 on a checked logical clock. It supports cancellation, stepping, inclusive horizons,
 pause requests, event budgets and a streaming event journal. The tests link the library
-directly. The CLI has no scenario runner. Orbital preprocessing and workers remain planned.
+directly. The [`orbit_experiment` library](scheduling-experiment.md) validates synthetic
+JSON scenarios and runs each policy on a fresh engine. Only the experiment runner sees
+the outage schedule. The CLI reports task outcomes and can stream a single run's journal.
 
 ## Approved design for subsequent phases
 
-The first experiment will ask whether anticipating downlinks improves on-time delivery
-of satellite-generated results. The planned data flow is
+Orbital preprocessing and workers remain planned. The intended data flow is
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan
@@ -31,7 +32,7 @@ scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ w
 - [ADR 002 — Orbital inputs and delivery](decisions/002-delivery.md) sets the scientific
   assumptions, workload path, scheduling comparison and completion criterion.
 
-The simulator will run headlessly. A later mission control interface will consume actual
+The simulator runs headlessly. A later mission control interface will consume actual
 trace samples and recorded state. Display interpolation must never produce a contact,
 task transition or metric.
 

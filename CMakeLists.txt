@@ -43,12 +43,25 @@ function(orbit_configure_target target)
   endif()
 endfunction()
 
+include(FetchContent)
+FetchContent_Declare(nlohmann_json
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+  SYSTEM)
+FetchContent_MakeAvailable(nlohmann_json)
+
 add_library(orbit_sim STATIC core/src/engine.cpp)
 target_include_directories(orbit_sim PUBLIC core/include)
 target_compile_features(orbit_sim INTERFACE cxx_std_20)
 orbit_configure_target(orbit_sim)
 
+add_library(orbit_experiment STATIC
+  core/src/scenario.cpp core/src/scheduling.cpp core/src/experiment.cpp)
+target_link_libraries(orbit_experiment PUBLIC orbit_sim PRIVATE nlohmann_json::nlohmann_json)
+orbit_configure_target(orbit_experiment)
+
 add_library(orbit_cli STATIC apps/orbit/cli.cpp)
+target_link_libraries(orbit_cli PRIVATE orbit_experiment nlohmann_json::nlohmann_json)
 target_include_directories(orbit_cli PUBLIC apps)
 target_compile_definitions(orbit_cli PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
 orbit_configure_target(orbit_cli)
@@ -59,14 +72,16 @@ orbit_configure_target(orbit)
 
 include(CTest)
 if(BUILD_TESTING)
-  include(FetchContent)
   FetchContent_Declare(Catch2
     URL https://codeload.github.com/catchorg/Catch2/tar.gz/refs/tags/v3.16.1
     URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d)
   FetchContent_MakeAvailable(Catch2)
 
-  add_executable(orbit_tests tests/cli.cpp tests/engine.cpp tests/determinism.cpp)
-  target_link_libraries(orbit_tests PRIVATE orbit_cli orbit_sim Catch2::Catch2WithMain)
+  add_executable(orbit_tests tests/cli.cpp tests/engine.cpp tests/determinism.cpp
+    tests/experiment.cpp tests/experiment_io.cpp)
+  target_link_libraries(orbit_tests PRIVATE orbit_cli orbit_experiment
+    nlohmann_json::nlohmann_json Catch2::Catch2WithMain)
+  target_compile_definitions(orbit_tests PRIVATE ORBIT_SCENARIOS="${CMAKE_CURRENT_SOURCE_DIR}/scenarios")
   orbit_configure_target(orbit_tests)
   include("${catch2_SOURCE_DIR}/extras/Catch.cmake")
   catch_discover_tests(orbit_tests)

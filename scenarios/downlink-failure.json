@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "name": "downlink-failure",
+  "horizon_us": 20000000,
+  "compute_rate_units_per_second": {"A": 3, "B": 2},
+  "tasks": [
+    {
+      "id": "T1",
+      "source": "A",
+      "destination": "G",
+      "submission_us": 0,
+      "deadline_us": 10000000,
+      "input_bytes": 1048576,
+      "output_bytes": 1024,
+      "work_units": 6
+    }
+  ],
+  "contacts": [
+    {
+      "source": "A", "destination": "B",
+      "start_us": 0, "end_us": 6000000,
+      "distance_m": 1500000, "bitrate_bps": 8388608
+    },
+    {
+      "source": "A", "destination": "G",
+      "start_us": 7000000, "end_us": 18000000,
+      "distance_m": 900000, "bitrate_bps": 8192
+    },
+    {
+      "source": "B", "destination": "G",
+      "start_us": 5000000, "end_us": 10000000,
+      "distance_m": 900000, "bitrate_bps": 8192
+    }
+  ],
+  "outages": [
+    {"source": "B", "destination": "G", "start_us": 5500000, "end_us": 10000000}
+  ]
+}

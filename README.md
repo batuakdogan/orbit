@@ -1,18 +1,18 @@
 # ORBIT
 
 ORBIT is an independent engineering project to study distributed computation in low Earth
-orbit. The planned simulator will compare workload placement decisions under intermittent
-connectivity, limited resources and node failures. Its primary outcome will be the time a
+orbit. The simulator compares workload placement decisions under intermittent
+connectivity and limited compute capacity. Its primary outcome is the time a
 required ground station accepts a result.
 
 **Research question.** When a satellite generates a task, how does anticipating future
 downlinks affect on-time ground delivery compared with minimizing computation finish time?
 
-**Phase 2 · Deterministic simulation engine.** The C++20 library supports logical time,
-ordered events, cancellation, bounded execution and streamed JSON Lines history.
-See the [engine guide and example](docs/simulation-engine.md). The CLI still supports
-only help and version reporting. Satellite models, orbital traces, workload placement,
-worker execution and visualization remain planned.
+**Phase 3 · Synthetic scheduling experiment.** Compare earliest compute finish (ECF)
+and earliest ground delivery (EGD) on the [deterministic engine](docs/simulation-engine.md).
+In the nominal case EGD computes later and delivers seven seconds earlier. A hidden
+downlink failure reverses the ranking. See the [model and results](docs/scheduling-experiment.md).
+Orbital traces, worker execution and visualization remain planned.
 
 ## Native setup
 
@@ -23,7 +23,7 @@ Development requires no Docker installation or background services.
 Prerequisites are Git, a C++20 compiler and standard library, and
 [uv](https://docs.astral.sh/uv/getting-started/installation/). Use a native ARM64 shell
 on Apple Silicon. Initial setup needs network access for the pinned packages, Python if
-missing, and the checksum-verified Catch2 source archive for each fresh test build.
+missing, and checksum-verified nlohmann/json and Catch2 (tests only) source archives.
 
 ### macOS
 
@@ -70,7 +70,7 @@ ctest --preset debug
 pytest -q
 ```
 
-CTest runs Catch2 tests for the engine and CLI, plus a process check of the version string.
+CTest runs Catch2 tests for the engine, experiment and CLI, plus a process check of the version string.
 Pytest checks the scientific Python libraries without fetching orbital data. Each
 runner returns a failure if it collects no tests.
 
@@ -94,16 +94,24 @@ ctest --test-dir build/clean --output-on-failure --no-tests=error
 ```sh
 build/debug/orbit --help
 build/debug/orbit --version
+build/debug/orbit compare --scenario scenarios/nominal.json
+build/debug/orbit compare --scenario scenarios/input-interruption.json
+build/debug/orbit compare --scenario scenarios/downlink-failure.json
+build/debug/orbit simulate --scenario scenarios/input-interruption.json --policy egd \
+  --json --journal build/interruption.jsonl
 ```
 
-Both options return 0 and write to standard output. Missing, unknown or additional
-arguments return 2 with a usage diagnostic on standard error.
+Use `simulate` for one policy (`ecf` or `egd`) and `compare` for independent runs of both.
+Both accept `--json`. Only `simulate` accepts `--journal FILE`, which replaces the output file.
+A completed run returns 0 even when no result arrives. Scenario or I/O failures return 1
+and usage errors return 2. Diagnostics go to standard error.
 
 ## Quality checks
 
 ```sh
 clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
-  core/include/orbit/sim/*.hpp core/src/*.cpp tests/*.cpp
+  core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
+  core/src/*.hpp core/src/*.cpp tests/*.cpp
 ruff format --check orbital
 ruff check orbital
 ```
