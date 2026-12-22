@@ -4,7 +4,7 @@ This controlled experiment measures when ground station G accepts a complete res
 All contacts, distances, rates and workloads are synthetic. Times are logical microseconds
 from scenario start. There are no orbital measurements or real worker timings.
 
-After the [Debug build](../README.md#build-and-test), run from the checkout root.
+After the [Debug build](build.md#build-and-test), run from the checkout root.
 
 ```sh
 build/debug/orbit compare --scenario scenarios/nominal.json

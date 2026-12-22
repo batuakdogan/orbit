@@ -7,7 +7,7 @@ imports these windows offline.
 
 ## Freeze once, run offline
 
-Use the [native environment](../README.md#native-setup) from the repository root.
+Use the [native environment](build.md#native-setup) from the repository root.
 This sample selects Hubble, ISS and six Sentinel spacecraft by mission and inclination
 diversity, independently of scheduling outcomes. No operational status is inferred.
 

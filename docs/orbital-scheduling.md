@@ -8,9 +8,9 @@ a simulation. They provide no evidence of operating links or spacecraft performa
 
 ## Replay
 
-Use the [Release build and preprocessing](../README.md#trace-driven-scheduling).
+Use the [Release build and preprocessing](build.md#trace-driven-scheduling).
 For the measured run the local files were `traces/demo-24h.json` and `data/demo.json`.
-Substitute the two `selection.json` paths from the README for newly acquired data.
+Substitute the two `selection.json` paths from the build guide for newly acquired data.
 A fresh query or changed UTC origin changes the experiment.
 
 ```sh

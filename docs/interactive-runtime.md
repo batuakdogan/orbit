@@ -11,7 +11,7 @@ remain separate execution paths.
 
 ## Client
 
-After the [WASM build](../README.md#webassembly-verification), run this as a
+After the [WASM build](build.md#webassembly-verification), run this as a
 Node ES module saved at the checkout root.
 
 ```js

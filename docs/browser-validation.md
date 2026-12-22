@@ -9,7 +9,7 @@ production hosting and graphical rendering remain unverified.
 
 ## Reproduce
 
-Use the [native prerequisites](../README.md#native-setup), an existing SDK
+Use the [native prerequisites](build.md#native-setup), an existing SDK
 and installed Chrome. From the repository root run
 
 ```sh

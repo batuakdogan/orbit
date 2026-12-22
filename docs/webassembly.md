@@ -6,7 +6,7 @@ Release. No browser, UI, deployment or real worker executes in the module.
 
 ## Build and replay
 
-Follow [native setup](../README.md#native-setup). Use Node.js 22.21.1 on PATH.
+Follow [native setup](build.md#native-setup). Use Node.js 22.21.1 on PATH.
 On a fresh checkout add `--install-sdk` to the build script once. It checks out
 [emsdk 7.0.5](https://github.com/emscripten-core/emsdk/tree/7.0.5) under
 `build/emsdk` and selects the pinned [individual compiler tool](https://emscripten.org/docs/tools_reference/emsdk.html)

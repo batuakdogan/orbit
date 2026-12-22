@@ -1,10 +1,24 @@
 # Interactive experiments and simulated failures
 
-Use the [Mission Control setup](mission-control.md#local-setup). **Run demo**
+Open [Mission Control](https://orbit-mission-control-taupe.vercel.app/) or use the [local setup](mission-control.md#local-setup). **Run demo**
 explains why a later computation can deliver earlier. **Experiment** sets
 inputs. **Compare** runs both policies. **Tasks** opens the event and decision
 inspectors. **Faults** changes the simulated environment. **Method** summarizes
 the assumptions. Opening the workspace pauses ordinary playback.
+
+## Public example
+
+[Open the full globe view](assets/desktop.png). Choose **Compare** to run both
+policies against the public baseline. The latency curves include tasks delivered
+by both policies. The bars count outcomes across all submissions.
+
+![Paired baseline and deadline outcomes](assets/comparison.png)
+
+In **Tasks**, choose the completed EGD run and search for T921. The predicted
+finish and ground times in the decision record describe what the scheduler
+could see at submission. Follow the task to compare these with actual events.
+
+![T921 lifecycle and recorded placement decision](assets/inspector.png)
 
 ## Inputs and isolation
 

@@ -54,12 +54,12 @@ native, sanitizer and Node worker checks.
 | 9B | Interactive globe, offline ephemeris and bounded event history | [application](../apps/mission/src/main.tsx), [export](../orbital/display.py), [integration checks](../scripts/mission-smoke.mjs) |
 | 10 | Paired policy runs, task inspection, guided replay and modeled failures | [workspace](../apps/mission/src/Lab.tsx), [simulation](../core/src/experiment.cpp), [frozen checks](../scripts/experiment-checks.mjs) |
 
-## Approved roadmap
+## Public release
 
-- Phase 10 — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
-- Phase 11 — Production readiness and Vercel deployment.
-- Phase 12 — Advanced engineering research.
-- Phase 13 — Technical publication and open-source release.
+The final release covers the [hosted eight-spacecraft experiment](build.md#public-experiment)
+and [repository presentation](release-notes.md). The deployment at `f4a1bac`
+passed [CI](https://github.com/batuakdogan/orbit/actions/runs/51069943270).
+The earlier milestones above document the engineering history.
 
 ## Contracts to preserve
 
@@ -147,7 +147,7 @@ cannot prove leak freedom. FIFO projection can become quadratic under backlog.
 
 ## Reproduction from the repository root
 
-See [native prerequisites](../README.md#native-setup). CI uses uv 0.11.25.
+See [native prerequisites](build.md#native-setup). CI uses uv 0.11.25.
 `.python-version` selects Python 3.13.10. [pyproject.toml](../pyproject.toml)
 and `uv.lock` pin CMake 4.5.1, Ninja 1.13.2, NumPy 2.5.5, Skyfield 1.55 and
 sgp4 2.27. CMake fetches nlohmann/json 3.12.0 and Catch2 3.16.1.
@@ -170,7 +170,7 @@ build/release/orbit benchmark --config tests/fixtures/config.json
 build/release/orbit-native demo --scenario crash-recovery --json
 ```
 
-Use [quality checks](../README.md#quality-checks) for formatting and clang-tidy.
+Use [quality checks](build.md#quality-checks) for formatting and clang-tidy.
 On Linux run `cmake --preset sanitize && cmake --build --preset sanitize && ctest --preset sanitize`.
 Apple Clang 17 ASan can hang before main. Preserve the Linux sanitizer job.
 
@@ -196,7 +196,7 @@ node --expose-gc scripts/wasm-benchmark.mjs
 node scripts/runtime-benchmark.mjs
 ```
 
-[Creating new traces](../README.md#orbital-preprocessing) changes the inputs.
+[Creating new traces](build.md#orbital-preprocessing) changes the inputs.
 Never commit operational data, generated workloads, binaries or run logs.
 Licensing and snapshot redistribution remain unresolved.
 

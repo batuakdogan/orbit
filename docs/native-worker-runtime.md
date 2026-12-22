@@ -9,7 +9,7 @@ rates are scripted. The [deterministic benchmark](orbital-scheduling.md) runs se
 
 ## Reproduce
 
-Follow the [native setup](../README.md#native-setup) and run from the repository root.
+Follow the [native setup](build.md#native-setup) and run from the repository root.
 Each journal needs a new filename. Omit `--journal FILE` for a repeat without logging.
 
 ```sh

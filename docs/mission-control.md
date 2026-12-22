@@ -1,4 +1,4 @@
-# Mission Control · Phase 9B
+# Mission Control
 
 [Mission Control](../apps/mission/src/main.tsx) is an optional static React and CesiumJS
 client for the [worker runtime](interactive-runtime.md). The original research experiment
@@ -10,7 +10,7 @@ uses eight spacecraft, a synthetic Istanbul station, 24 hours, seed 42 and
 [Production](https://orbit-mission-control-taupe.vercel.app/) uses ORBIT-01
 through ORBIT-08, fictional near-circular orbits with distinct planes,
 inclinations from 32° to 98.8° and mean motions from 14.30 to 15.46 rev/day.
-The [public build](../README.md#public-experiment) uses the same propagation,
+The [public build](build.md#public-experiment) uses the same propagation,
 contact, scheduling and replay pipeline as research runs. The public day
 has 35 Istanbul passes and 231 pair windows. It opens at the start of
 ORBIT-06's 11:41:32 UTC pass on 22 December. The two-object fixture remains
@@ -49,8 +49,8 @@ under its [MIT license](../apps/mission/public/notices/octicons.txt).
 
 ## Local setup
 
-Use Node.js 22.21.1 with npm, the [root uv environment](../README.md#native-setup),
-and the [WASM toolchain](../README.md#webassembly-verification). On first use add
+Use Node.js 22.21.1 with npm, the [root uv environment](build.md#native-setup),
+and the [WASM toolchain](build.md#webassembly-verification). On first use add
 `--install-sdk` to the WASM build if the pinned SDK is absent. Use a current
 browser with WebGL2, module workers and WebAssembly exception support.
 Run from the repository root.
@@ -77,7 +77,7 @@ redistribution review.
 
 The original frozen day requires the private matching pair above. A new
 checkout can use the offline fixture below. For a new public-element run,
-follow [orbital preprocessing](../README.md#orbital-preprocessing) through
+follow [orbital preprocessing](build.md#orbital-preprocessing) through
 the explicit fetch and 24-hour contact generation, then run
 
 ```sh

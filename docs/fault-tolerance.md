@@ -8,7 +8,7 @@ multiple controllers, consensus and remote hosts are outside the model.
 
 ## Run locally
 
-Use the [native setup](../README.md#native-setup). From the repository root run
+Use the [native setup](build.md#native-setup). From the repository root run
 
 ```sh
 cmake --preset release
