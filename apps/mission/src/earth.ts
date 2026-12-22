@@ -103,7 +103,7 @@ export class Earth {
     private bucket = -1;
     private homeView = true;
     private surface?: Material;
-    private ready = false;
+    private surfaceFrames = 0;
     private removeDraw: () => void;
     private pointer?: [number, number];
 
@@ -413,9 +413,11 @@ export class Earth {
         if (!this.state) return;
         const { layers, snap, selected } = this.state;
         const { scene } = this.widget;
-        if (!this.ready && this.surface && scene.globe.tilesLoaded) {
-            this.ready = true;
-            performance.mark("orbit:scene");
+        if (this.surface && scene.globe.tilesLoaded && this.surfaceFrames < 2) {
+            // Cesium queues decoded images on the first material update and
+            // uploads them on the next. A paused scene may otherwise stay white.
+            if (++this.surfaceFrames === 1) scene.requestRender();
+            else performance.mark("orbit:scene");
         }
         const w = this.host.clientWidth,
             h = this.host.clientHeight;

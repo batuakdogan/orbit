@@ -83,6 +83,15 @@ await chrome(url.origin, [url.pathname], async (send, address) => {
     await send("Page.addScriptToEvaluateOnNewDocument", {
         source: `
     window.draws=0;
+    // Reproduce maps finishing after the paused globe has stopped drawing.
+    const decode=HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode=async function(){
+      await decode.call(this);
+      if (this.src.endsWith(".webp")) {
+        await new Promise(resolve=>setTimeout(resolve,900));
+        window.beforeMaps=window.draws;
+      }
+    };
     const clear=CanvasRenderingContext2D.prototype.clearRect;
     CanvasRenderingContext2D.prototype.clearRect=function(...args){
       if (this.canvas.classList.contains("overlay")) window.draws++;
@@ -94,6 +103,7 @@ await chrome(url.origin, [url.pathname], async (send, address) => {
     await send("Page.navigate", { url: address });
     await until("document.querySelector('main, [role=alert]')!==null");
     await until("performance.getEntriesByName('orbit:scene').length>0");
+    assert.ok(await evaluate("window.draws >= window.beforeMaps + 2"), "missing texture upload frame");
     await delay(600);
     if (!manifest.synthetic_elements) await shot("global");
     await until(paused);
