@@ -27,5 +27,5 @@ The current image demo makes no policy or orbital accuracy comparison.
 
 POSIX descriptors, process signals and host clocks stay in native targets.
 The [portable libraries](003-portability.md) can be built independently.
-A browser would need its own execution and transport facilities. Browser
-toolchain compatibility remains unverified.
+A browser would need its own execution and transport facilities. The [WASM build](../webassembly.md)
+excludes the native process layer.

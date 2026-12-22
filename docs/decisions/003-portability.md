@@ -14,12 +14,17 @@ wall-clock measurements and presentation. Library-only builds set
 `ORBIT_BUILD_CLI=OFF` and `BUILD_TESTING=OFF`. The native regression suite tests
 the CLI too. Keep native workers and IPC outside these libraries.
 
-## Planned browser path
+## WebAssembly and planned browser path
+
+[Phase 8A](../webassembly.md) verifies modular Emscripten output under Node.js.
+A narrow value-based C interface returns JSON. The adapter owns temporary buffers
+and converts exceptions into errors. The CLI and module share task reporting.
+A supplied workload can be replayed independently of generation.
 
 Compile these libraries with Emscripten and run one session in a browser Web Worker.
 Pass fetched JSON bytes to the in-memory parsers. Advance with bounded event calls
 and request snapshots on demand. A static React/TypeScript application on Vercel
-could consume those snapshots. No WebAssembly build or browser API has been tested.
+could consume those snapshots. Browser loading remains unverified.
 
 The core uses fixed-width time and IDs, checked durations, ordered containers and
 integer decisions. It needs C++ exceptions, calendar types, 64-bit arithmetic and

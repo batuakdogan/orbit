@@ -1,4 +1,4 @@
-# Native builds and local CMake configuration
+# Native and WebAssembly builds and local CMake configuration
 /build/
 /cmake-build-*/
 /out/
@@ -12,6 +12,7 @@ _deps/
 *.a
 *.so
 *.dylib
+*.wasm
 *.dSYM/
 *.profraw
 *.profdata

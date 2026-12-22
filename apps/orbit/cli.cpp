@@ -1,5 +1,5 @@
 #include "orbit/cli.hpp"
-#include "orbit/experiment.hpp"
+#include "orbit/orbital.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -81,32 +81,6 @@ std::string_view deadline(const Result& task) {
     return *task.deadline_met ? "met" : "missed";
 }
 
-Json micros(const auto& value) {
-    return value ? Json(value->us()) : Json(nullptr);
-}
-
-Json report(const Result& task) {
-    return {{"id", task.id},
-            {"executor", name(task.decision.executor)},
-            {"predicted_input_ready_us", task.decision.input_ready.us()},
-            {"predicted_compute_finish_us", task.decision.compute_finish.us()},
-            {"predicted_delivery_us", micros(task.decision.delivery)},
-            {"input_ready_us", micros(task.input_ready)},
-            {"compute_start_us", micros(task.compute_start)},
-            {"compute_finish_us", micros(task.compute_finish)},
-            {"delivery_us", micros(task.delivery)},
-            {"latency_us", micros(task.latency)},
-            {"deadline", deadline(task)},
-            {"inter_satellite_bytes", task.inter_satellite_bytes},
-            {"wasted_bytes", task.wasted_bytes},
-            {"computations", task.computations},
-            {"interruptions", task.interruptions},
-            {"retries", task.retries},
-            {"successful_retries", task.successful_retries},
-            {"accepted_results", task.accepted_results},
-            {"status", name(task.state)}};
-}
-
 std::string display(const auto& value) {
     return value ? std::to_string(value->us()) : "-";
 }
@@ -160,7 +134,7 @@ void execute(const Options& options, std::ostream& output) {
         }
         for (const auto& result : results) {
             if (options.json) {
-                runs.back()["tasks"].push_back(report(result));
+                runs.back()["tasks"].push_back(task_report(result));
             } else {
                 print(output, policy, result);
             }

@@ -135,6 +135,7 @@ and `cancelled`. A successful cancellation is recorded immediately, before the
 outcome of any enclosing handler.
 
 Identical inputs and deterministic handlers yield the same journal on the tested
-toolchain. Callers control their own randomness and external state. Cross-platform
-byte equality remains unverified. This is a transition history. It contains neither
+toolchain. Callers control their own randomness and external state. Native ARM64 and
+wasm32 produced identical journal bytes for the [Phase 8A comparisons](webassembly.md).
+Other platforms remain unverified. This is a transition history. It contains neither
 callback code nor application state and cannot restore a simulation.

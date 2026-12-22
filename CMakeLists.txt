@@ -61,6 +61,38 @@ add_library(orbit_experiment STATIC
 target_link_libraries(orbit_experiment PUBLIC orbit_sim nlohmann_json::nlohmann_json)
 orbit_configure_target(orbit_experiment)
 
+option(ORBIT_BUILD_WASM "Build the in-memory Emscripten module" ${EMSCRIPTEN})
+if(EMSCRIPTEN AND NOT ORBIT_BUILD_WASM)
+  message(FATAL_ERROR "Use ORBIT_BUILD_WASM for Emscripten")
+endif()
+if(ORBIT_BUILD_WASM)
+  if(NOT EMSCRIPTEN)
+    message(FATAL_ERROR "Use emcmake in a separate directory for ORBIT_BUILD_WASM")
+  endif()
+  option(ORBIT_BUILD_NATIVE_RUNTIME "Build the supervised POSIX worker demonstration" OFF)
+  option(ORBIT_BUILD_CLI "Build the native CLI and its checksum adapter" OFF)
+  option(BUILD_TESTING "Build native tests" OFF)
+  if(ORBIT_BUILD_NATIVE_RUNTIME OR ORBIT_BUILD_CLI OR BUILD_TESTING)
+    message(FATAL_ERROR "The WASM build excludes native applications and CTest")
+  endif()
+  add_executable(orbit_wasm apps/wasm/run.cpp apps/wasm/bindings.cpp)
+  target_link_libraries(orbit_wasm PRIVATE orbit_experiment)
+  target_compile_definitions(orbit_wasm PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
+  orbit_configure_target(orbit_wasm)
+  foreach(target orbit_sim orbit_experiment orbit_wasm)
+    target_compile_options(${target} PRIVATE -fwasm-exceptions)
+  endforeach()
+  set(bridge "${CMAKE_CURRENT_SOURCE_DIR}/apps/wasm/bridge.js")
+  set_target_properties(orbit_wasm PROPERTIES OUTPUT_NAME orbit SUFFIX ".mjs" LINK_DEPENDS "${bridge}")
+  target_link_options(orbit_wasm PRIVATE --no-entry -fwasm-exceptions
+    -sMODULARIZE=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
+    -sSTACK_SIZE=524288 -sINITIAL_MEMORY=8388608 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=134217728
+    -sEXPORTED_FUNCTIONS=_orbit_run,_orbit_info,_orbit_live_bytes,_malloc,_free
+    -sEXPORTED_RUNTIME_METHODS=UTF8ToString,lengthBytesUTF8,stringToUTF8,HEAPU8
+    --post-js "${bridge}")
+  return()
+endif()
+
 option(ORBIT_BUILD_NATIVE_RUNTIME "Build the supervised POSIX worker demonstration" ON)
 include(CTest)
 option(ORBIT_BUILD_CLI "Build the native CLI and its checksum adapter" ON)
@@ -70,6 +102,12 @@ if(NOT ORBIT_BUILD_CLI)
   endif()
   return()
 endif()
+
+# Native reference for the Node parity harness. No SDK or Node dependency.
+add_executable(orbit-reference EXCLUDE_FROM_ALL tests/wasm_reference.cpp apps/wasm/run.cpp)
+target_link_libraries(orbit-reference PRIVATE orbit_experiment)
+target_include_directories(orbit-reference PRIVATE apps)
+orbit_configure_target(orbit-reference)
 
 add_library(orbit_cli STATIC apps/orbit/cli.cpp apps/orbit/orbital_cli.cpp)
 if(NOT APPLE)

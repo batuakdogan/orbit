@@ -70,6 +70,54 @@ std::vector<Task> generate(const Configuration& cfg, const std::vector<Satellite
     std::ranges::stable_sort(tasks, {}, &Task::submission);
     return tasks;
 }
+
+std::vector<Task> replay(std::string_view bytes, const Configuration& cfg,
+                         const std::vector<Satellite>& sources) {
+    require(bytes.size() <= std::size_t{4} * 1024 * 1024, "workload exceeds 4 MiB");
+    std::istringstream stream{std::string{bytes}};
+    const auto doc = parse(stream);
+    fields(doc, {"schema", "seed", "tasks"});
+    require(doc.at("schema") == "orbit.workload.v1", "unsupported workload schema");
+    require(doc.at("seed").is_number_unsigned() && doc.at("seed").get<std::uint64_t>() == cfg.seed,
+            "workload seed mismatch");
+    const auto& rows = doc.at("tasks");
+    require(rows.is_array() && rows.size() == cfg.count, "workload count mismatch");
+    std::vector<Task> tasks;
+    tasks.reserve(cfg.count);
+    std::set<std::string> ids;
+    for (const auto& row : rows) {
+        fields(row, {"id", "source", "destination", "profile", "submission_us", "deadline_us",
+                     "input_bytes", "output_bytes", "work_units"});
+        const auto id = row.at("id").get<std::string>();
+        require(identifier(id) && id.size() <= 64 && ids.insert(id).second,
+                "invalid or duplicate task id");
+        const auto source = integer(row, "source");
+        require(source <= static_cast<std::int64_t>(Satellite::max_catalog) &&
+                    std::ranges::find(sources, static_cast<Satellite>(source)) != sources.end() &&
+                    row.at("destination") == cfg.station,
+                "invalid workload endpoints");
+        const auto start = Time::from_us(integer(row, "submission_us"));
+        require(start >= cfg.first && start < cfg.cutoff &&
+                    (tasks.empty() || start >= tasks.back().submission) &&
+                    start + cfg.deadline == Time::from_us(integer(row, "deadline_us")),
+                "invalid workload submission order or deadline");
+        const auto profile =
+            std::ranges::find(cfg.profiles, row.at("profile").get<std::string>(), &Profile::id);
+        require(profile != cfg.profiles.end(), "unknown workload profile");
+        const auto quantity = [&](const char* key, Bounds range) {
+            const auto value = integer(row, key);
+            require(value >= range.low && value <= range.high,
+                    std::string{key} + " outside profile");
+            return value;
+        };
+        tasks.push_back({id, start, start + cfg.deadline,
+                         quantity("input_bytes", profile->input_bytes),
+                         quantity("output_bytes", profile->output_bytes),
+                         quantity("work_units", profile->work_units),
+                         static_cast<Satellite>(source), cfg.station, profile->id});
+    }
+    return tasks;
+}
 } // namespace
 
 Configuration parse_configuration(std::string_view bytes) {
@@ -139,7 +187,8 @@ Configuration parse_configuration(std::string_view bytes) {
     return cfg;
 }
 
-Scenario prepare(const Trace& trace, const Configuration& cfg) {
+Scenario prepare(const Trace& trace, const Configuration& cfg,
+                 std::optional<std::string_view> workload) {
     check_config(cfg);
     require(cfg.horizon <= trace.horizon && cfg.station == trace.station,
             "trace horizon too short or station mismatch");
@@ -159,7 +208,8 @@ Scenario prepare(const Trace& trace, const Configuration& cfg) {
         plan.contacts.push_back(
             {g.window, g.window.link.second ? cfg.pair_bps : cfg.ground_bps, 0, g.samples});
     }
-    scenario.tasks = generate(cfg, cfg.sources.empty() ? trace.satellites : cfg.sources);
+    const auto& sources = cfg.sources.empty() ? trace.satellites : cfg.sources;
+    scenario.tasks = workload ? replay(*workload, cfg, sources) : generate(cfg, sources);
     return scenario;
 }
 

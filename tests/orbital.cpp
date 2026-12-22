@@ -333,6 +333,42 @@ TEST_CASE("Seeded workload streams are independent of hardware and bitrate and e
     CHECK_THROWS(parse_configuration(doc.dump()));
 }
 
+TEST_CASE("Replay uses the supplied tasks and enforces the workload contract", "[orbital]") {
+    const auto trace = parse_trace(read(trace_file));
+    auto cfg = parse_configuration(read(config_file));
+    cfg.seed = std::numeric_limits<std::uint64_t>::max();
+    cfg.count = 2;
+    const auto original = prepare(trace, cfg);
+    const auto bytes = workload_json(original, cfg.seed);
+    CHECK(prepare(trace, cfg, bytes).tasks == original.tasks);
+    auto input = Json::parse(bytes);
+    auto& row = input["tasks"][0];
+    row["id"] = "replacement";
+    CHECK(prepare(trace, cfg, input.dump()).tasks.front().id == "replacement");
+    SECTION("duplicate") {
+        row["id"] = input["tasks"][1]["id"];
+    }
+    SECTION("source") {
+        row["source"] = 4'294'967'307ULL;
+    }
+    SECTION("size") {
+        row["input_bytes"] = 0;
+    }
+    SECTION("timing") {
+        row["deadline_us"] = 1;
+    }
+    SECTION("profile") {
+        row["profile"] = "unknown";
+    }
+    SECTION("count") {
+        input["tasks"].erase(1);
+    }
+    SECTION("seed") {
+        input["seed"] = 1;
+    }
+    CHECK_THROWS(prepare(trace, cfg, input.dump()));
+}
+
 TEST_CASE("Latency excludes censored tasks and paired categories partition all submissions",
           "[orbital]") {
     auto s = fixture();

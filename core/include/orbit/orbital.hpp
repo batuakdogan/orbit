@@ -39,7 +39,9 @@ struct Configuration {
 };
 
 Configuration parse_configuration(std::string_view bytes);
-Scenario prepare(const Trace& trace, const Configuration& config);
+Scenario prepare(const Trace& trace, const Configuration& config,
+                 std::optional<std::string_view> workload = std::nullopt);
+nlohmann::json task_report(const Result& task);
 std::string workload_json(const Scenario& scenario, std::uint64_t seed);
 nlohmann::json metrics(const Session& session);
 nlohmann::json paired(const Session& ecf, const Session& egd);

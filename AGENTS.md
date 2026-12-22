@@ -2,11 +2,10 @@
 
 ## Phase boundary
 
-Phase 7 adds [bounded recovery](docs/fault-tolerance.md) to [local worker execution](docs/native-worker-runtime.md) alongside
-[trace-driven scheduling](docs/orbital-scheduling.md) and the
-[synthetic experiment](docs/scheduling-experiment.md). Start Phase 8 only when explicitly
-requested. Avoid empty modules, placeholder APIs, fabricated outputs and unrelated
-infrastructure. Licensing is pending.
+Phase 8A compiles the [portable simulator](docs/webassembly.md) to WebAssembly
+and checks parity under Node.js. [Worker recovery](docs/fault-tolerance.md) stays native.
+Start Phase 8B only when explicitly requested. Avoid empty modules, placeholder
+APIs, fabricated outputs and unrelated infrastructure. Licensing is pending.
 
 Read [the architecture](docs/architecture.md) and linked decisions before changing
 runtime contracts. Keep deterministic logical time separate from measured worker time.
@@ -34,7 +33,7 @@ cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
 pytest -q
-clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp apps/wasm/*.cpp apps/wasm/*.hpp \
   core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
   core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
 ruff format --check orbital

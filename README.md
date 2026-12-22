@@ -23,8 +23,11 @@ the same trace and synthetic workload. See the [paired results](docs/orbital-sch
 image data over Unix-domain sockets. A broker applies scripted communication windows.
 
 **Phase 7 · Worker recovery.** The native controller can reassign a task, restart
-a worker and reject obsolete or repeated results. WebAssembly and browser visualization
-remain planned.
+a worker and reject obsolete or repeated results.
+
+**Phase 8A · WebAssembly.** The same scheduling libraries run under Node.js.
+[Native and WASM parity](docs/webassembly.md) covers decisions, events and metrics.
+Browser execution and visualization remain planned.
 
 ## Native setup
 
@@ -214,10 +217,29 @@ For a small offline check with no downloads after building, run
 See [orbital scheduling](docs/orbital-scheduling.md) for all variants, exact replay
 requirements and the limitations of the synthetic communication model.
 
+## WebAssembly verification
+
+Use the [activated native setup](#native-setup) and Node.js 22.21.1. The first
+build installs only the pinned Emscripten 7.0.5 compiler under `build/emsdk`.
+Allow about 2 GiB free for the download and build. Subsequent builds use
+`bash scripts/build-wasm.sh` without the install flag.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target orbit orbit-reference
+bash scripts/build-wasm.sh --install-sdk
+node scripts/wasm-smoke.mjs
+node scripts/wasm-parity.mjs
+```
+
+The offline checks load `build/wasm/orbit.mjs` and its sibling `orbit.wasm`.
+Add `--frozen` to the parity command only with the original local 24-hour trace.
+See [WebAssembly](docs/webassembly.md) for the input contract and timings.
+
 ## Quality checks
 
 ```sh
-clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp apps/wasm/*.cpp apps/wasm/*.hpp \
   core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
   core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
 ruff format --check orbital
@@ -259,7 +281,8 @@ ctest --preset sanitize
 - **0–1** — Architecture decisions, native build and test foundation.
 - **2–3** — Deterministic discrete events and an analytical scheduling comparison.
 - **4–5** — Offline orbital preprocessing and trace-driven experiments.
-- **6–8** — Local workers, recovery and expanded resource models.
+- **6–7** — Local workers and recovery.
+- **8A–8B** — Portable WebAssembly verification and planned interactive execution.
 - **9–11** — Mission control, scaling studies and release preparation.
 
 See the [architecture and phase gates](docs/architecture.md) for approved design

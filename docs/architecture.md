@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 7
+## Implemented through Phase 8A
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -24,6 +24,10 @@ can advance by timestamp or event count. No runtime network fetch is required.
 The [native runtime](native-worker-runtime.md) runs a controller, broker and ground
 verifier in one process and starts two or three separate image workers. Its synthetic contact
 windows use the host monotonic clock. Worker code lives outside both simulation libraries.
+
+The [WebAssembly module](webassembly.md) links the two portable libraries and
+an in-memory adapter. Node.js exercises the compiled module against native Release.
+The browser interface is still planned.
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan
@@ -60,7 +64,8 @@ task transition or metric.
 | 5 · Integrated experiment | Matched policy runs on identical frozen inputs with auditable decisions |
 | 6 · Worker execution | Two local processes, gated payloads and independently verified computation |
 | 7 · Reliability | Partitions, process exits, bounded retries and rejection of stale results |
-| 8 · Extended models | Additional baselines, energy, storage and shared terminal contention |
+| 8A · WebAssembly | Reproducible build, bounded requests and native parity under Node.js |
+| 8B · Interactive execution | Planned worker-owned sessions, stepping and bounded snapshots |
 | 9 · Mission control | Offline playback and inspection consistent with recorded state |
 | 10 · Scaling | Measured bottlenecks and equivalence tests for optimizations |
 | 11 · Research release | External reproduction, licensing review, attribution and published limitations |

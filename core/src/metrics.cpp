@@ -40,7 +40,34 @@ Json distribution(Samples& samples) {
     }
     return result;
 }
+
+Json micros(const auto& value) {
+    return value ? Json(value->us()) : Json(nullptr);
+}
+
 } // namespace
+
+Json task_report(const Result& task) {
+    return {{"id", task.id},
+            {"executor", name(task.decision.executor)},
+            {"predicted_input_ready_us", task.decision.input_ready.us()},
+            {"predicted_compute_finish_us", task.decision.compute_finish.us()},
+            {"predicted_delivery_us", micros(task.decision.delivery)},
+            {"input_ready_us", micros(task.input_ready)},
+            {"compute_start_us", micros(task.compute_start)},
+            {"compute_finish_us", micros(task.compute_finish)},
+            {"delivery_us", micros(task.delivery)},
+            {"latency_us", micros(task.latency)},
+            {"deadline", !task.deadline_met ? "pending" : (*task.deadline_met ? "met" : "missed")},
+            {"inter_satellite_bytes", task.inter_satellite_bytes},
+            {"wasted_bytes", task.wasted_bytes},
+            {"computations", task.computations},
+            {"interruptions", task.interruptions},
+            {"retries", task.retries},
+            {"successful_retries", task.successful_retries},
+            {"accepted_results", task.accepted_results},
+            {"status", name(task.state)}};
+}
 
 Json metrics(const Session& session) {
     const auto state = session.inspect();

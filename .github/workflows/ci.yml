@@ -33,7 +33,7 @@ jobs:
       - name: Check formatting and lint
         if: runner.os == 'Linux'
         run: |
-          clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp \
+          clang-format --dry-run --Werror apps/orbit/*.cpp apps/orbit/*.hpp apps/wasm/*.cpp apps/wasm/*.hpp \
             core/include/orbit/*.hpp core/include/orbit/sim/*.hpp \
             core/src/*.hpp core/src/*.cpp native/*.hpp native/*.cpp tests/*.cpp
           ruff format --check orbital
@@ -62,3 +62,25 @@ jobs:
           cmake --preset sanitize
           cmake --build --preset sanitize --verbose
           ctest --preset sanitize
+
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: "22.21.1"
+          package-manager-cache: false
+      - name: Build native Release references
+        run: |
+          cmake --preset release -DBUILD_TESTING=OFF -DORBIT_BUILD_NATIVE_RUNTIME=OFF
+          cmake --build --preset release --target orbit orbit-reference
+      - name: Build the portable module with Emscripten 7.0.5
+        run: bash scripts/build-wasm.sh --install-sdk
+      - name: Check module isolation and parity with offline fixtures
+        run: |
+          node scripts/wasm-smoke.mjs
+          node scripts/wasm-parity.mjs
