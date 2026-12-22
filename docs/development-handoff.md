@@ -6,9 +6,9 @@ ORBIT studies distributed computation across intermittently connected satellites
 When a satellite generates a task, how does anticipating downlinks affect on-time
 ground delivery compared with minimizing compute finish time?
 
-The last verified implementation on [main](https://github.com/batuakdogan/orbit)
+The verified Phase 8A implementation on [main](https://github.com/batuakdogan/orbit)
 is [ece6000](https://github.com/batuakdogan/orbit/commit/ece6000e64b8a7e05d3cf3206b49c98381888033).
-The tree was clean and synchronized with origin/main before this documentation update.
+The Phase 8B baseline was a clean checkout at `5efaa81` on main.
 [CI run 50962192622](https://github.com/batuakdogan/orbit/actions/runs/50962192622)
 passed macOS Debug and Ubuntu Release (73 CTest and 21 Python tests each),
 Ubuntu ASan+UBSan (73 CTest), and the separate WASM build, smoke and fixture parity job.
@@ -21,7 +21,8 @@ gh run list --branch main --limit 3
 ```
 
 Read [AGENTS.md](../AGENTS.md), the [architecture and five decision records](architecture.md)
-and the relevant component guide. Phase 8A is complete. Future work requires explicit scope.
+and the relevant component guide. Phase 8B adds the [interactive runtime](interactive-runtime.md).
+Browser work requires separate scope.
 
 ## Completed phases and code map
 
@@ -36,6 +37,7 @@ and the relevant component guide. Phase 8A is complete. Future work requires exp
 | 6 | Independent local workers and contact-gated IPC | [runtime](../native/runtime.cpp), `native/{child,worker,wire,image,contact}.cpp` |
 | 7 | Supervision, bounded retries and idempotent acceptance | [ownership](../native/recovery.hpp), `native/{recovery,recover,supervision}.cpp` |
 | 8A | Native and WASM replay, module and Node verification | [adapter](../apps/wasm/run.cpp), [C ABI](../apps/wasm/bindings.cpp), [JS](../apps/wasm/bridge.js) |
+| 8B | Stateful WASM, asynchronous client and Node worker parity | [client](../apps/wasm/runtime/client.mjs), [worker runtime](../apps/wasm/runtime/runtime.mjs), [binding](../apps/wasm/interactive.cpp) |
 
 ## Contracts to preserve
 
@@ -159,24 +161,29 @@ cmake --build --preset release --target orbit orbit-reference
 bash scripts/build-wasm.sh
 node scripts/wasm-smoke.mjs
 node scripts/wasm-parity.mjs
+node --test --test-timeout=10000 tests/runtime.test.mjs
+node scripts/runtime-parity.mjs
 ```
 
-With the original untracked `traces/demo-24h.json` run
-`node scripts/wasm-parity.mjs --frozen` and `node --expose-gc scripts/wasm-benchmark.mjs`.
+With the original untracked `traces/demo-24h.json` also run
+
+```sh
+node scripts/wasm-parity.mjs --frozen
+node scripts/runtime-parity.mjs --frozen
+node --expose-gc scripts/wasm-benchmark.mjs
+node scripts/runtime-benchmark.mjs
+```
+
 [Creating new traces](../README.md#orbital-preprocessing) changes the inputs.
 Never commit operational data, generated workloads, binaries or run logs.
 Licensing and snapshot redistribution remain unresolved.
 
 ## Future work only
 
-- **8B, planned** — One dedicated module worker owns C++ sessions. Create, step,
-  advance, pause, resume, reset and destroy by handle. Send bounded snapshots
-  and metric deltas. Invalidate stale generations. Separate rendering cadence
-  from simulation progress. See the [proposal](webassembly.md#proposed-phase-8b-boundary).
-- **8C, proposed scope awaiting confirmation** — Explore a React/TypeScript/Vite
-  mission view with CesiumJS. Contact ranges cannot reconstruct positions.
-  Export separate time-tagged ITRS positions with matching provenance as described
-  in ADR 003. Display interpolation must never determine simulated outcomes.
-- Browser and worker loading remain unverified. Test exception support, same-origin
-  asset resolution, `application/wasm`, paired cache invalidation and `locateFile`
-  for hashed URLs before static hosting. No frontend or deployment exists.
+- **8C** — Verify the browser worker, WASM exceptions, asset resolution and
+  MIME types, structured cloning, timer throttling and shutdown. See the
+  [remaining checks](interactive-runtime.md#browser-verification).
+- **9** — A future mission view needs separate time-tagged ITRS positions with
+  matching provenance as described in ADR 003. Contact ranges cannot reconstruct
+  positions. Display interpolation must never determine simulated outcomes.
+  No frontend or deployment exists.

@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 8A
+## Implemented through Phase 8B
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -27,7 +27,10 @@ windows use the host monotonic clock. Worker code lives outside both simulation 
 
 The [WebAssembly module](webassembly.md) links the two portable libraries and
 an in-memory adapter. Node.js exercises the compiled module against native Release.
-The browser interface is still planned.
+The [interactive client](interactive-runtime.md) sends asynchronous requests to a
+dedicated module worker. Its WASM object owns one active session. A Node transport
+tests the same worker logic. The monotonic playback clock sets inclusive targets.
+Only C++ dispatches events and measures scientific outcomes.
 
 ```text
 public GP snapshot → offline Python preprocessing → frozen contact plan
@@ -42,7 +45,7 @@ scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ w
 - [ADR 002 — Orbital inputs and delivery](decisions/002-delivery.md) sets the scientific
   assumptions, workload path, scheduling comparison and completion criterion.
 - [ADR 003 — Portable experiment boundary](decisions/003-portability.md) separates
-  native services and planned browser execution from the shared simulation.
+  native services and worker execution from the shared simulation.
 - [ADR 004 — Native workers](decisions/004-native-runtime.md) defines local IPC,
   explicit placement, image downsampling and planned outage handling.
 - [ADR 005 — Task ownership](decisions/005-attempt-ownership.md) defines the
@@ -65,7 +68,8 @@ task transition or metric.
 | 6 · Worker execution | Two local processes, gated payloads and independently verified computation |
 | 7 · Reliability | Partitions, process exits, bounded retries and rejection of stale results |
 | 8A · WebAssembly | Reproducible build, bounded requests and native parity under Node.js |
-| 8B · Interactive execution | Planned worker-owned sessions, stepping and bounded snapshots |
+| 8B · Interactive execution | Worker-owned sessions, stepping, bounded snapshots and Node parity |
+| 8C · Browser verification | Pending validation of module loading, transport and playback in browsers |
 | 9 · Mission control | Offline playback and inspection consistent with recorded state |
 | 10 · Scaling | Measured bottlenecks and equivalence tests for optimizations |
 | 11 · Research release | External reproduction, licensing review, attribution and published limitations |

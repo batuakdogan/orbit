@@ -422,6 +422,7 @@ struct Session::Impl {
     Engine engine;
     Experiment run;
     std::uint64_t events{};
+    Time cursor;
     bool done{};
 
     Impl(Scenario input, Policy selected, std::ostream* journal)
@@ -459,7 +460,13 @@ Policy Session::policy() const {
 }
 
 sim::RunResult Session::advance(Time until, std::optional<std::uint64_t> budget) {
-    const auto result = impl_->engine.run_until(std::min(until, scenario().plan.horizon), budget);
+    const auto limit = std::min(until, scenario().plan.horizon);
+    const auto result = impl_->engine.run_until(limit, budget);
+    // A budget can split even a single timestamp. Only project across a proven idle gap.
+    if (result.reason == sim::StopReason::budget || result.reason == sim::StopReason::paused)
+        impl_->cursor = std::max(impl_->cursor, now());
+    else
+        impl_->cursor = std::max(impl_->cursor, limit);
     impl_->events += result.executed;
     if (impl_->engine.journal_failed())
         throw std::runtime_error("failed to write event journal");
@@ -474,9 +481,17 @@ void Session::finish() {
     advance(scenario().plan.horizon);
 }
 
-Inspection Session::inspect() const {
+Time Session::cursor() const {
+    return impl_->cursor;
+}
+
+std::uint64_t Session::events() const {
+    return impl_->events;
+}
+
+Inspection Session::inspect(Observation at) const {
     Inspection state;
-    state.now = now();
+    state.now = at == Observation::cursor ? cursor() : now();
     state.events = impl_->events;
     impl_->run.inspect(state);
     for (const auto& job : impl_->jobs) {

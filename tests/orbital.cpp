@@ -402,4 +402,24 @@ TEST_CASE("Latency excludes censored tasks and paired categories partition all s
     CHECK(metrics(empty).at("latency_us").at("mean").is_null());
     CHECK_THROWS(paired(x, empty));
 }
+
+TEST_CASE("Cursor observations account for idle intervals without advancing the event clock",
+          "[orbital]") {
+    Session session(fixture(), Policy::egd);
+    REQUIRE(session.advance(us(500'000), 1).reason == orbit::sim::StopReason::budget);
+    CHECK(session.cursor() == us(0));
+    session.advance(us(500'000));
+    CHECK(session.now() == us(0));
+    CHECK(session.cursor() == us(500'000));
+    CHECK(session.inspect().tasks.at(0).inter_satellite_bytes == 0);
+    CHECK(metrics(session, Observation::cursor).at("inter_satellite_bytes") == 524'288);
+    session.advance(us(1'001'000));
+    auto view = session.inspect(Observation::cursor);
+    CHECK(view.tasks.at(0).inter_satellite_bytes == 1'048'576);
+    REQUIRE(view.transfers.size() == 1);
+    session.advance(us(1'005'004));
+    CHECK(session.inspect(Observation::cursor).transfers.empty());
+    session.finish();
+    CHECK(metrics(session) == metrics(session, Observation::cursor));
+}
 } // namespace

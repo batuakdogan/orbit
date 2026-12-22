@@ -43,7 +43,7 @@ Scenario prepare(const Trace& trace, const Configuration& config,
                  std::optional<std::string_view> workload = std::nullopt);
 nlohmann::json task_report(const Result& task);
 std::string workload_json(const Scenario& scenario, std::uint64_t seed);
-nlohmann::json metrics(const Session& session);
+nlohmann::json metrics(const Session& session, Observation at = Observation::last_event);
 nlohmann::json paired(const Session& ecf, const Session& egd);
 nlohmann::json describe(const Trace& trace);
 nlohmann::json assumptions(const Configuration& config, const Scenario& scenario);

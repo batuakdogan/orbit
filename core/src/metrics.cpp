@@ -69,8 +69,8 @@ Json task_report(const Result& task) {
             {"status", name(task.state)}};
 }
 
-Json metrics(const Session& session) {
-    const auto state = session.inspect();
+Json metrics(const Session& session, Observation at) {
+    const auto state = session.inspect(at);
     const auto& scenario = session.scenario();
     std::map<std::string, const Task*> specs;
     for (const auto& t : scenario.tasks)

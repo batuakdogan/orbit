@@ -75,7 +75,7 @@ if(ORBIT_BUILD_WASM)
   if(ORBIT_BUILD_NATIVE_RUNTIME OR ORBIT_BUILD_CLI OR BUILD_TESTING)
     message(FATAL_ERROR "The WASM build excludes native applications and CTest")
   endif()
-  add_executable(orbit_wasm apps/wasm/run.cpp apps/wasm/bindings.cpp)
+  add_executable(orbit_wasm apps/wasm/run.cpp apps/wasm/bindings.cpp apps/wasm/interactive.cpp)
   target_link_libraries(orbit_wasm PRIVATE orbit_experiment)
   target_compile_definitions(orbit_wasm PRIVATE ORBIT_VERSION="${PROJECT_VERSION}")
   orbit_configure_target(orbit_wasm)
@@ -84,7 +84,7 @@ if(ORBIT_BUILD_WASM)
   endforeach()
   set(bridge "${CMAKE_CURRENT_SOURCE_DIR}/apps/wasm/bridge.js")
   set_target_properties(orbit_wasm PROPERTIES OUTPUT_NAME orbit SUFFIX ".mjs" LINK_DEPENDS "${bridge}")
-  target_link_options(orbit_wasm PRIVATE --no-entry -fwasm-exceptions
+  target_link_options(orbit_wasm PRIVATE --no-entry -fwasm-exceptions -lembind
     -sMODULARIZE=1 -sENVIRONMENT=web,worker,node -sFILESYSTEM=0
     -sSTACK_SIZE=524288 -sINITIAL_MEMORY=8388608 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=134217728
     -sEXPORTED_FUNCTIONS=_orbit_run,_orbit_info,_orbit_live_bytes,_malloc,_free

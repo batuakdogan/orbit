@@ -84,3 +84,7 @@ jobs:
         run: |
           node scripts/wasm-smoke.mjs
           node scripts/wasm-parity.mjs
+      - name: Check stateful WASM and dedicated worker execution offline
+        run: |
+          node --test --test-timeout=10000 tests/runtime.test.mjs
+          node scripts/runtime-parity.mjs

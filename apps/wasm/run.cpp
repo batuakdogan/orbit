@@ -15,21 +15,6 @@ using namespace experiment;
 using Json = nlohmann::json;
 using Clock = std::chrono::steady_clock;
 
-// The parity check opts into exact journal comparison. Ordinary runs have no sink.
-class Journal final : public std::streambuf {
-  public:
-    std::string bytes;
-
-  private:
-    std::streamsize xsputn(const char* source, std::streamsize count) override {
-        const auto n = static_cast<std::size_t>(count);
-        if (n > std::size_t{4} * 1024 * 1024 - bytes.size())
-            return 0;
-        bytes.append(source, n);
-        return count;
-    }
-};
-
 double milliseconds(Clock::duration elapsed) {
     return std::chrono::duration<double, std::milli>{elapsed}.count();
 }
@@ -46,13 +31,7 @@ std::string execute(Scenario scenario, Policy policy, bool audit, Clock::time_po
         session.finish();
     }
     const auto finished = Clock::now();
-    Json tasks = Json::array();
-    for (const auto& task : session.inspect().tasks) {
-        auto row = task_report(task);
-        row["downlink_bytes"] = task.downlink_bytes;
-        tasks.push_back(std::move(row));
-    }
-    Json result{{"tasks", std::move(tasks)}, {"metrics", metrics(session)}};
+    auto result = report(session);
     if (audit)
         result["journal"] = std::move(journal.bytes);
     auto bytes = result.dump();
@@ -63,15 +42,27 @@ std::string execute(Scenario scenario, Policy policy, bool audit, Clock::time_po
     return R"({"ok":true,"timing_ms":)" + times.dump() + R"(,"result":)" + bytes + "}";
 }
 
+} // namespace
+
+Json report(const Session& session) {
+    Json tasks = Json::array();
+    for (const auto& task : session.inspect().tasks) {
+        auto row = task_report(task);
+        row["downlink_bytes"] = task.downlink_bytes;
+        tasks.push_back(std::move(row));
+    }
+    Json result{{"tasks", std::move(tasks)}, {"metrics", metrics(session)}};
+    return result;
+}
+
 std::string error(std::string_view category, std::string_view where, std::string_view message) {
     const Json failure{
         {"category", category}, {"location", where}, {"message", message.substr(0, 512)}};
     return Json{{"ok", false}, {"error", failure}}.dump(-1, ' ', false,
                                                         Json::error_handler_t::replace);
 }
-} // namespace
 
-std::string run(const Request& request) {
+std::string run(const Request& request, const Open& open) {
     std::string_view where = "policy";
     try {
         if (!request.generate_only && request.policy != "ecf" && request.policy != "egd")
@@ -110,6 +101,8 @@ std::string run(const Request& request) {
                 return error("limit", where, "module supports up to 2048 tasks");
         }
         where = "simulation";
+        if (open)
+            return open(std::move(scenario), policy);
         return execute(std::move(scenario), policy, request.audit, start);
     } catch (const Json::parse_error& e) {
         return error("json", where, e.what());

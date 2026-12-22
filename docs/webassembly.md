@@ -148,17 +148,12 @@ to 19,202,048 bytes in one instance while the other stayed at 8 MiB.
 can stay with the allocator. Benchmark JS heap after requested collection rose
 from 4.89 to 5.05 MB. These bounded samples cannot prove leak freedom.
 
-## Proposed Phase 8B boundary
+## Phase 8B extension
 
-One dedicated module worker would own a C++ `Session` per experiment handle.
-Create with trace, workload, configuration and policy. Start or resume bounded
-`process(n)` batches, pause between calls, or `advance(until, budget)`. Return a
-sequence-tagged snapshot on demand with logical time, active transfers, processor
-queues, changed assignments and deliveries. Request metrics separately. Decouple
-batch progress from rendering. Reset by creating a fresh session and invalidating
-the previous generation. Destroy explicitly. A future failure model could reuse
-attempt identity and acceptance rules with logical events. Native process exits,
-PIDs and heartbeat timing have no browser equivalent here.
+The [interactive runtime](interactive-runtime.md) adds a separate owning object
+to the same generated module. The stateless API and Phase 8A evidence above
+describe the original path and build. The current worker, artifact sizes,
+measurements and remaining browser checks are documented separately.
 
 Serve the ES module and binary from the same origin under a versioned asset
 directory, with [`application/wasm`](https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/instantiateStreaming_static)

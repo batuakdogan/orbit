@@ -90,6 +90,8 @@ struct Slot {
     std::int64_t bitrate_bps;
 };
 
+std::int64_t serialized_bytes(const Slot& slot, Time stop, std::int64_t bytes);
+
 class ContactIndex {
   public:
     explicit ContactIndex(const std::vector<Contact>& contacts);
@@ -166,6 +168,7 @@ struct ActiveTransfer {
     std::optional<Satellite> to;
     Slot slot;
 };
+enum class Observation : std::uint8_t { last_event, cursor };
 struct Inspection {
     Time now;
     std::uint64_t events{};
@@ -183,7 +186,10 @@ class Session {
     ~Session();
     [[nodiscard]] Time now() const;
     [[nodiscard]] bool finished() const;
-    [[nodiscard]] Inspection inspect() const;
+    // Furthest observed tick, including idle time after a completed inclusive advance.
+    [[nodiscard]] Time cursor() const;
+    [[nodiscard]] std::uint64_t events() const;
+    [[nodiscard]] Inspection inspect(Observation at = Observation::last_event) const;
     [[nodiscard]] const Scenario& scenario() const;
     [[nodiscard]] Policy policy() const;
     sim::RunResult advance(Time until, std::optional<std::uint64_t> budget = std::nullopt);

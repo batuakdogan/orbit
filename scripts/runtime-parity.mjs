@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import createOrbit from "../build/wasm/orbit.mjs";
+import { Experiment } from "../apps/wasm/runtime/experiment.mjs";
+import { checked, native, policies, read, scenarios } from "./wasm-checks.mjs";
+import { createNodeEngine } from "./orbit-node.mjs";
+
+assert.ok(process.argv.length === 2 || (process.argv.length === 3 && process.argv[2] === "--frozen"));
+const module = await createOrbit();
+const direct = new Experiment(module);
+let completed;
+const worker = await createNodeEngine({ onEvent(event) {
+  if (event.type === "completed") completed?.resolve();
+  if (event.type === "error") completed?.reject(event.error);
+} });
+const temp = mkdtempSync("build/runtime-");
+
+async function check(files, input, fullDay = false) {
+  for (const policy of policies) {
+    const request = { ...input, policy, audit: true };
+    const expected = checked(native("orbit-reference", policy, "audit", ...files)).result;
+    const text = input.scenario ? module.runSyntheticScenario(input.scenario, policy, true) :
+      module.runOrbitalExperiment(input.trace, input.config, input.workload, policy, true);
+    assert.deepEqual(checked(text).result, expected);
+
+    const { horizon_us: end } = direct.load(request);
+    for (const budget of [1, 37]) {
+      direct.query("reset");
+      while (!direct.advance(end, budget).finished) { /* bounded dispatch */ }
+      assert.deepEqual(direct.query("getReport"), expected);
+    }
+
+    await worker.loadExperiment(request);
+    for (const stride of [3600000000, 7321987]) {
+      let until = 0;
+      do {
+        until = Math.min(end, until + stride + (stride === 7321987 ? Math.floor(until / 3) : 0));
+        const position = await worker.advanceUntil(until);
+        assert.equal(position.cursor_us, until);
+        assert.ok(position.now_us <= until);
+      } while (until < end);
+      assert.deepEqual(await worker.getReport(), expected);
+      await worker.reset();
+    }
+
+    await worker.setPlaybackSpeed(1);
+    await Promise.all([worker.start(), worker.pause()]);
+    await worker.setPlaybackSpeed(3600);
+    completed = Promise.withResolvers();
+    const timeout = setTimeout(() => completed.reject(new Error("Playback timeout")), fullDay ? 90000 : 10000);
+    try {
+      await worker.resume();
+      await completed.promise;
+    } finally {
+      clearTimeout(timeout);
+    }
+    assert.deepEqual(await worker.getMetrics(), expected.metrics);
+    assert.deepEqual(await worker.getReport(), expected);
+    const { delivered, on_time, events } = expected.metrics;
+    console.log(files[0], policy, { delivered, on_time, events, journalBytes: expected.journal.length });
+  }
+}
+
+async function orbital(trace, config, fullDay) {
+  const workload = temp + "/workload.json";
+  native("orbit", "workload", "generate", "--trace", trace, "--config", config, "--output", workload);
+  await check([trace, config, workload], {
+    trace: read(trace), config: read(config), workload: read(workload),
+  }, fullDay);
+}
+
+try {
+  for (const name of scenarios) {
+    const path = "scenarios/" + name + ".json";
+    await check([path], { scenario: read(path) });
+  }
+  await orbital("tests/fixtures/contacts.json", "tests/fixtures/config.json", false);
+  if (process.argv[2] === "--frozen")
+    await orbital("traces/demo-24h.json", "experiments/baseline.json", true);
+} finally {
+  direct.destroy();
+  await worker.destroy();
+  rmSync(temp, { recursive: true });
+}

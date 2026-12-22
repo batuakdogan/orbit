@@ -27,7 +27,11 @@ a worker and reject obsolete or repeated results.
 
 **Phase 8A · WebAssembly.** The same scheduling libraries run under Node.js.
 [Native and WASM parity](docs/webassembly.md) covers decisions, events and metrics.
-Browser execution and visualization remain planned.
+
+**Phase 8B · Interactive runtime.** A dedicated module worker owns a stateful C++
+session. The [asynchronous client](docs/interactive-runtime.md) supports playback,
+stepping and live inspection. Node worker tests cover the shared runtime. Browser
+verification and visualization remain future work.
 
 ## Native setup
 
@@ -230,10 +234,12 @@ cmake --build --preset release --target orbit orbit-reference
 bash scripts/build-wasm.sh --install-sdk
 node scripts/wasm-smoke.mjs
 node scripts/wasm-parity.mjs
+node --test --test-timeout=10000 tests/runtime.test.mjs
+node scripts/runtime-parity.mjs
 ```
 
 The offline checks load `build/wasm/orbit.mjs` and its sibling `orbit.wasm`.
-Add `--frozen` to the parity command only with the original local 24-hour trace.
+Add `--frozen` to both parity commands only with the original local 24-hour trace.
 See [WebAssembly](docs/webassembly.md) for the input contract and timings.
 
 ## Quality checks
@@ -282,7 +288,8 @@ ctest --preset sanitize
 - **2–3** — Deterministic discrete events and an analytical scheduling comparison.
 - **4–5** — Offline orbital preprocessing and trace-driven experiments.
 - **6–7** — Local workers and recovery.
-- **8A–8B** — Portable WebAssembly verification and planned interactive execution.
+- **8A–8B** — Portable WebAssembly and interactive worker execution.
+- **8C** — Browser verification pending.
 - **9–11** — Mission control, scaling studies and release preparation.
 
 See the [architecture and phase gates](docs/architecture.md) for approved design
