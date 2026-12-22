@@ -43,10 +43,15 @@ heap cleanup. Native timing and checksum adapters stay outside the module.
 ## Separate geometry from state
 
 Range samples alone cannot recover positions. Retain the frozen GP manifest,
-software versions, station settings and UTC origin. Later, use the same offline
+software versions, station settings and UTC origin. [Mission Control](../mission-control.md) uses the same offline
 `models` and `positions` functions to export bounded batches of ITRS XYZ meters
 keyed by catalog ID and relative microseconds, with the matching dataset digest,
 frame, time model and WGS84 station coordinates. Include contact boundaries, test
 interpolation against propagated midpoints and refine spacing to an explicit error
 budget. Keep this ephemeris separate from the contact plan. Use engine state for
 contacts, transfers and outcomes, regardless of display interpolation.
+
+The optional event feed consumes journal deltas inside the worker. It can
+observe transfers shorter than a progress interval without changing the C++
+event queue. An explicit audit still owns its full bounded journal. Use each
+snapshot's event count as an inclusive limit within its generation.

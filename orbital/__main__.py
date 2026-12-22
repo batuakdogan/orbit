@@ -10,6 +10,7 @@ from time import perf_counter
 
 from .acquire import fetch
 from .dataset import Record, atomic_write, canonical, dataset, freeze, iso, read, utc
+from .display import export_display
 from .geometry import Settings
 from .propagation import inspect_position
 from .trace import convergence, generate, validate
@@ -53,6 +54,9 @@ def parser() -> argparse.ArgumentParser:
             sub.add_argument("--step-s", type=int, help="Search grid spacing in seconds")
         if command == "contacts":
             sub.add_argument("--output", required=True, type=Path)
+    view = commands.add_parser("display", help="Export matched Mission Control geometry offline")
+    for key in ("dataset", "trace", "output"):
+        view.add_argument("--" + key, type=Path, required=True)
     verify = commands.add_parser("validate", help="Check a local trace against the v1 schema")
     verify.add_argument("trace", type=Path)
     compare = commands.add_parser(
@@ -133,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(canonical(doc).decode(), end="")
             else:
                 describe(doc)
+        elif args.command == "display":
+            print(canonical(export_display(args.dataset, args.trace, args.output)).decode(), end="")
         elif args.command == "validate":
             validate(read(args.trace, limit=32 * 1024 * 1024))
             print("Valid orbit.contacts.v1 trace")

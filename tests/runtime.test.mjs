@@ -4,7 +4,7 @@ import { Worker } from "node:worker_threads";
 import createOrbit from "../build/wasm/orbit.mjs";
 import { OrbitEngine } from "../apps/wasm/runtime/client.mjs";
 import { PlaybackClock } from "../apps/wasm/runtime/clock.mjs";
-import { Experiment } from "../apps/wasm/runtime/experiment.mjs";
+import { EventFeed, Experiment } from "../apps/wasm/runtime/experiment.mjs";
 import { createRuntime } from "../apps/wasm/runtime/runtime.mjs";
 import { createNodeEngine, nodeWorker } from "../scripts/orbit-node.mjs";
 import { read } from "../scripts/wasm-checks.mjs";
@@ -21,6 +21,62 @@ async function engine(t, options) {
   t.after(() => client.destroy());
   return client;
 }
+
+test("paged feed observes executed events, retries, reset and replacement", async t => {
+  const orbit = await engine(t, { snapshotHz: 0 });
+  const retry = { ...nominal, scenario: read("scenarios/input-interruption.json"), audit: true };
+  await orbit.loadExperiment(retry);
+  await rejects(orbit.getEvents());
+  await orbit.advanceUntil(end);
+  const reference = await orbit.getReport();
+  await orbit.loadExperiment({ ...retry, feed: true });
+  await orbit.advanceUntil(end);
+  assert.deepEqual(await orbit.getReport(), reference);
+  const page = await orbit.getEvents(0, 4);
+  assert.equal(page.next, 4);
+  assert.equal(page.dropped, 0);
+  const rows = [...page.rows, ...(await orbit.getEvents(page.next)).rows];
+  assert.equal(rows.length, (await orbit.getSnapshot()).event_count);
+  assert.deepEqual(rows.map(r => r.type), ["submit", "assign", "input.start", "input.interrupt",
+    "input.start", "input.arrive", "compute.start", "compute.finish", "downlink.start", "downlink.accept"]);
+  assert.deepEqual(rows.filter(r => r.type.startsWith("input.")).map(r => r.attempt), [1, 1, 2, 2]);
+  assert.equal(rows[1].to, "B");
+  assert.equal(rows.at(-1).to, "G");
+  assert.equal(rows.at(-1).late, false);
+  assert.deepEqual(rows.map(r => r.index), rows.map((_, i) => i + 1));
+  assert.equal(new Set(rows.map(r => r.id)).size, rows.length);
+  assert.ok(rows.every((r, i) => i === 0 || r.at_us >= rows[i - 1].at_us));
+  for (const args of [[0, 0], [0, 257], [-1], [rows.length + 1]])
+    await rejects(orbit.getEvents(...args), "InvalidPayload");
+  await rejects(orbit.loadExperiment({ ...orbital, trace: "{}", feed: true }), "InvalidTrace");
+  assert.deepEqual(await orbit.getEvents(0, 4), page);
+  const reset = orbit.reset();
+  await rejects(orbit.getEvents(), "StaleGeneration");
+  await reset;
+  assert.equal((await orbit.getEvents()).total, 0);
+  await orbit.advanceUntil(end);
+  assert.deepEqual((await orbit.getEvents()).rows, rows);
+  await orbit.loadExperiment({ ...nominal, policy: "ecf", feed: true });
+  assert.equal((await orbit.getEvents()).total, 0);
+  await orbit.advanceUntil(end);
+  const late = (await orbit.getEvents()).rows;
+  assert.equal(late.at(-1).late, true);
+  assert.equal(late.at(-1).from, "A");
+  assert.equal(late.filter(r => r.type === "deadline.missed").length, 1);
+  assert.ok(!(await orbit.getReport()).journal);
+});
+
+test("a late event reader sees overflow and precise cursors without duplicated records", () => {
+  const feed = new EventFeed([["T", "A", "G", 1, 1, 2]]);
+  for (let i = 0; i < 16390; i++)
+    feed.append(JSON.stringify({ kind: "task.T.submit", id: i, outcome: "executed", at_us: i }) + "\n");
+  const first = feed.page(0, 3);
+  assert.equal(first.dropped, 6);
+  assert.equal(first.next, 9);
+  assert.deepEqual(first.rows.map(r => r.id), [6, 7, 8]);
+  assert.equal(feed.page(first.next, 1).rows[0].id, 9);
+  assert.equal(feed.page(16390, 1).rows.length, 0);
+});
 
 test("clock uses one origin, exact large offsets, speed changes, stalls and horizon clipping", () => {
   const clock = new PlaybackClock();

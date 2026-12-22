@@ -100,6 +100,25 @@ observed cursor during playback.
   rate divide by submissions. Latencies include only ground-accepted tasks,
   with null statistics for an empty sample. Final metrics match stateless output.
 
+## Optional event feed for Mission Control
+
+Set `feed: true` in `loadExperiment`. The snapshot adds `event_count`, the number
+of observed activity records through this cursor. Call `getEvents(after = 0, limit = 128)`
+with a nonnegative exclusive index and a limit of 1–256. The response contains
+`rows`, `next`, `total` and `dropped` (records skipped since the requested index).
+Pass `next` back to continue. Reading ahead of the current total fails. A disabled
+feed rejects reads. Discard pages and restart at zero on a generation change.
+
+The adapter passes task metadata to the worker on successful replacement.
+Each bounded advance provides just its journal delta. With audit off, the adapter
+clears those bytes immediately. The worker keeps 16,384 executed transitions
+in dispatch order. Entries carry a 1-based index, stable journal ID, logical
+`at_us`, task, type and applicable endpoints. Transfer bytes describe the full
+payload, even for an interrupted attempt. Cancelled arrivals are excluded.
+Assignment, submission, compute, transfer, missed deadline and acceptance events
+are observations. Only the snapshot describes what remains active. A concurrent
+reader must cap displayed rows at its snapshot's `event_count`.
+
 ## Transport, ownership and errors
 
 Protocol v1 requests carry `{v, id, generation, op, payload}`. Positive safe

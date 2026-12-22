@@ -58,6 +58,34 @@ async function check(files, input, fullDay = false) {
     assert.deepEqual(await worker.getReport(), expected);
     const { delivered, on_time, events } = expected.metrics;
     console.log(files[0], policy, { delivered, on_time, events, journalBytes: expected.journal.length });
+    // Read only at the end to exercise sub-snapshot transfers and every page.
+    await worker.loadExperiment({ ...request, feed: true });
+    await worker.advanceUntil(end);
+    assert.deepEqual(await worker.getReport(), expected);
+    const rows = [];
+    const count = (await worker.getSnapshot()).event_count;
+    while (rows.length < count) {
+      const page = await worker.getEvents(rows.length, 256);
+      assert.equal(page.dropped, 0);
+      assert.ok(page.rows.length);
+      rows.push(...page.rows);
+    }
+    const starts = new Map();
+    const accepted = rows.filter(r => r.type === "downlink.accept");
+    assert.equal(accepted.length, delivered);
+    assert.equal(accepted.filter(r => !r.late).length, on_time);
+    const journal = expected.journal.trim().split("\n").map(line => JSON.parse(line));
+    const observed = journal.filter(r => r.outcome === "executed" && r.kind.includes(".downlink.accept."));
+    assert.deepEqual(accepted.map(r => [r.id, r.at_us]), observed.map(r => [r.id, r.at_us]));
+    let short = 0;
+    for (const row of rows) {
+      if (row.type === "downlink.start") starts.set(row.task, row.at_us);
+      if (row.type === "downlink.accept") {
+        assert.ok(starts.has(row.task));
+        if (row.at_us - starts.get(row.task) < 100000) short++;
+      }
+    }
+    console.log({ feedRows: count, downlinksUnder100ms: short });
   }
 }
 

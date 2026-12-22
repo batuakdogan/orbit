@@ -217,6 +217,9 @@ export function createRuntime(post, load = loadModule) {
           turn();
           return;
         }
+        case "getEvents":
+          reply(id, experiment.events(payload.after, payload.limit));
+          return;
         case "getSnapshot":
           reply(id, snapshot());
           return;

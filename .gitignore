@@ -47,3 +47,14 @@ dist/
 .cache/
 *.swp
 *~
+
+# Mission Control frontend
+node_modules/
+/apps/mission/public/bundles/
+orbit-browser-*/
+.env.*
+!.env.example
+*.pem
+*.key
+/screenshots/
+/benchmarks-local/

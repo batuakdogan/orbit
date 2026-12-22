@@ -90,3 +90,20 @@ jobs:
           node scripts/runtime-parity.mjs
       - name: Check browser parity with the runner's installed Chrome
         run: node scripts/browser-smoke.mjs
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.25"
+      - name: Build and verify Mission Control with synthetic orbits
+        run: |
+          uv sync --locked
+          source .venv/bin/activate
+          python -m orbital freeze --input tests/fixtures/synthetic-elements.json --source orbit-synthetic --output build/test-gp.json
+          python -m orbital contacts --dataset build/test-gp.json --start 2026-12-21T16:00:00Z --output build/test-trace.json
+          python -m orbital display --dataset build/test-gp.json --trace build/test-trace.json --output build/display
+          npm ci --prefix apps/mission --ignore-scripts
+          npm run build --prefix apps/mission
+          npm run preview --prefix apps/mission -- --port 4173 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:4173/ >/dev/null
+          node scripts/mission-smoke.mjs

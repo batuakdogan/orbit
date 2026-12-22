@@ -35,8 +35,10 @@ export function validate(op, payload) {
       break;
     case "loadExperiment": {
       const synthetic = Object.hasOwn(payload ?? {}, "scenario");
-      fields(payload, synthetic ? ["scenario", "policy", "audit"] :
-        ["trace", "config", "workload", "policy", "audit"]);
+      fields(payload, synthetic ? ["scenario", "policy", "audit", "feed"] :
+        ["trace", "config", "workload", "policy", "audit", "feed"]);
+      check(payload.feed === undefined || typeof payload.feed === "boolean",
+        "InvalidPayload", "Expected feed flag");
       check(["ecf", "egd"].includes(payload.policy), "UnknownPolicy", "Expected ecf or egd", "policy");
       check(payload.audit === undefined || typeof payload.audit === "boolean",
         "InvalidPayload", "audit must be boolean");
@@ -65,6 +67,12 @@ export function validate(op, payload) {
       fields(payload, ["speed"]);
       check([1, 10, 60, 100, 600, 1000, 3600].includes(payload.speed),
         "InvalidPayload", "Unsupported playback speed");
+      break;
+    case "getEvents":
+      fields(payload, ["after", "limit"]);
+      check(Number.isSafeInteger(payload.after) && payload.after >= 0 &&
+        Number.isInteger(payload.limit) && payload.limit >= 1 && payload.limit <= 256,
+        "InvalidPayload", "Expected nonnegative cursor and 1 to 256 rows");
       break;
     case "getSatellite": case "getTask":
       fields(payload, ["id"]);

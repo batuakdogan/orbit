@@ -2,7 +2,7 @@ import { check, OrbitError, validate, version } from "./protocol.mjs";
 export { OrbitError };
 
 /** @typedef {string | ArrayBuffer} DocumentInput Original JSON or transferred UTF-8 bytes. */
-/** @typedef {{policy:"ecf"|"egd", audit?:boolean} &
+/** @typedef {{policy:"ecf"|"egd", audit?:boolean, feed?:boolean} &
  * ({scenario:DocumentInput} | {trace:DocumentInput, config:DocumentInput, workload?:DocumentInput|null})} Input */
 
 function browserWorker() {
@@ -158,6 +158,7 @@ export class OrbitEngine {
   getSatellite(id) { return this.#request("getSatellite", { id }); }
   getTask(id) { return this.#request("getTask", { id }); }
   getActiveTransfers() { return this.#request("getActiveTransfers"); }
+  getEvents(after = 0, limit = 128) { return this.#request("getEvents", { after, limit }); }
   getReport() { return this.#request("getReport"); }
   reset() { return this.#request("reset"); }
 

@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 8C
+## Implemented through Phase 9B
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -52,9 +52,10 @@ scripted outage + actual payloads → C++ coordinator and broker ↔ local C++ w
 - [ADR 005 — Task ownership](decisions/005-attempt-ownership.md) defines the
   authority of the surviving controller during [worker recovery](fault-tolerance.md).
 
-The simulator runs headlessly. A later mission control interface will consume actual
-trace samples and recorded state. Display interpolation must never produce a contact,
-task transition or metric.
+The simulator can run headlessly or in [Mission Control](mission-control.md).
+React issues serialized commands to the worker and reads snapshots and paged events.
+Cesium consumes a separate time-tagged ITRS export using the observed cursor.
+Display interpolation cannot change contacts, task transitions or metrics.
 
 ## Approved sequence
 
@@ -72,8 +73,10 @@ task transition or metric.
 | 8B · Interactive execution | Worker-owned sessions, stepping, bounded snapshots and Node parity |
 | 8C · Browser verification | Dedicated worker execution, controls and scientific parity in Chrome |
 | 9 · Mission control | Offline playback and inspection consistent with recorded state |
-| 10 · Scaling | Measured bottlenecks and equivalence tests for optimizations |
-| 11 · Research release | External reproduction, licensing review, attribution and published limitations |
+| 10 · Interactive experiments | Scheduling comparison, task inspection and simulated fault injection |
+| 11 · Production readiness and deployment | Verified production configuration and deployment |
+| 12 · Advanced engineering research | Reproducible studies and measured engineering tradeoffs |
+| 13 · Technical publication and open-source release | External reproduction, licensing review, attribution and published limitations |
 
 The initial demonstration targets Phases 1–6 and selected disruption handling from
 Phase 7. Each phase owns its tests and documentation. Record measurements and events

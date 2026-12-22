@@ -33,7 +33,12 @@ session. The [asynchronous client](docs/interactive-runtime.md) supports playbac
 stepping and live inspection. Node worker tests cover the shared runtime.
 
 **Phase 8C · Browser validation.** [Headless Chrome checks](docs/browser-validation.md)
-exercise the compiled simulator in dedicated workers. Visualization remains future work.
+exercise the compiled simulator in dedicated workers.
+
+**Phase 9B · Mission Control.** [Explore the experiment](docs/mission-control.md)
+on an interactive CesiumJS globe. Inspect predicted passes, step through real
+worker events and replay the same workload under either policy. The frontend
+is optional for native and headless work.
 
 ## Native setup
 
@@ -246,6 +251,23 @@ See [WebAssembly](docs/webassembly.md) for the input contract and timings.
 With Chrome installed, run `node scripts/browser-smoke.mjs` for offline browser
 validation. The [frozen checks](docs/browser-validation.md#reproduce) use local data.
 
+## Mission Control
+
+After building WASM, prepare the local display data from the original frozen pair.
+For a fresh checkout without those inputs use the [synthetic fixture](docs/mission-control.md#offline-fixture)
+instead. From the repository root with the Python environment activated, run
+
+```sh
+python -m orbital display --dataset data/demo.json --trace traces/demo-24h.json --output build/display
+npm ci --prefix apps/mission --ignore-scripts
+npm run dev --prefix apps/mission
+```
+
+Open [Mission Control](http://127.0.0.1:5173/). Use `npm run build --prefix apps/mission`
+for a local production build. The [guide](docs/mission-control.md) covers controls,
+source attribution, browser checks and redistribution limits. Keep the prepared
+data and static build local.
+
 ## Quality checks
 
 ```sh
@@ -294,7 +316,11 @@ ctest --preset sanitize
 - **6–7** — Local workers and recovery.
 - **8A–8B** — Portable WebAssembly and interactive worker execution.
 - **8C** — Browser validation in headless Chrome.
-- **9–11** — Mission control, scaling studies and release preparation.
+- **9A–9B** — Mission Control design and interactive application.
+- **10** — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
+- **11** — Production readiness and deployment.
+- **12** — Advanced engineering research.
+- **13** — Technical publication and open-source release.
 
 See the [architecture and phase gates](docs/architecture.md) for approved design
 decisions and the [CI workflow](.github/workflows/ci.yml) for automated checks.

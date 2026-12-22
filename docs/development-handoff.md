@@ -6,6 +6,11 @@ ORBIT studies distributed computation across intermittently connected satellites
 When a satellite generates a task, how does anticipating downlinks affect on-time
 ground delivery compared with minimizing compute finish time?
 
+Phase 9B was verified locally from the Phase 8C checkout at `4e7d49d` plus the
+[design proposal](mission-control-design.md). See [Mission Control](mission-control.md)
+for setup, source credits, measurements and current constraints. No public build
+or deployment is configured.
+
 The verified Phase 8A implementation on [main](https://github.com/batuakdogan/orbit)
 is [ece6000](https://github.com/batuakdogan/orbit/commit/ece6000e64b8a7e05d3cf3206b49c98381888033).
 The Phase 8B baseline was a clean checkout at `5efaa81` on main.
@@ -42,6 +47,15 @@ native, sanitizer and Node worker checks.
 | 8A | Native and WASM replay, module and Node verification | [adapter](../apps/wasm/run.cpp), [C ABI](../apps/wasm/bindings.cpp), [JS](../apps/wasm/bridge.js) |
 | 8B | Stateful WASM, asynchronous client and Node worker parity | [client](../apps/wasm/runtime/client.mjs), [worker runtime](../apps/wasm/runtime/runtime.mjs), [binding](../apps/wasm/interactive.cpp) |
 | 8C | Dedicated worker execution in Chrome and parity checks | [driver](../scripts/browser-smoke.mjs), [browser tests](../tests/browser/run.mjs) |
+| 9A | Approved Mission Control design | [design document](mission-control-design.md) |
+| 9B | Interactive globe, offline ephemeris and bounded event history | [application](../apps/mission/src/main.tsx), [export](../orbital/display.py), [integration checks](../scripts/mission-smoke.mjs) |
+
+## Approved roadmap
+
+- Phase 10 (next) — Interactive Experiments, Scheduling Comparison, Task Inspection and Simulated Fault Injection.
+- Phase 11 — Production readiness and deployment.
+- Phase 12 — Advanced engineering research.
+- Phase 13 — Technical publication and open-source release.
 
 ## Contracts to preserve
 
@@ -186,9 +200,16 @@ With installed Chrome run `node scripts/browser-smoke.mjs`. Add `--frozen` for
 local orbital verification, lifetime checks and performance measurements.
 [Browser evidence](browser-validation.md) covers headless Chrome only.
 
-## Future work only
+## Mission Control verification
 
-- **9** — A future mission view needs separate time-tagged ITRS positions with
-  matching provenance as described in ADR 003. Contact ranges cannot reconstruct
-  positions. Display interpolation must never determine simulated outcomes.
-  No frontend or deployment exists.
+After the WASM build follow the [local setup](mission-control.md#local-setup).
+Regenerate the display bundle when either input changes. Production preview and
+development both passed the Chrome application checks on Apple Silicon, including
+backward replay, generation replacement and both complete 1,000-task runs.
+The local checks passed 74 CTest cases each in Debug, Release and UBSan,
+23 Python tests and 20 Node runtime tests. Frozen native, WASM, worker and
+Chrome comparisons passed. The tracked synthetic fixture is for offline setup.
+Use only the original pair to reproduce the reported scientific results.
+
+Scaling studies and release review remain future work. Keep the frozen inputs,
+display exports, screenshots and generated public bundles out of Git.

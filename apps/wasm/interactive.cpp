@@ -23,10 +23,12 @@ struct Active {
     Journal journal;
     std::ostream stream{&journal};
     bool audit;
+    bool feed;
     Session session;
 
-    Active(Scenario scenario, Policy policy, bool record)
-        : audit(record), session(std::move(scenario), policy, audit ? &stream : nullptr) {}
+    Active(Scenario scenario, Policy policy, bool record, bool observe)
+        : audit(record), feed(observe),
+          session(std::move(scenario), policy, audit || feed ? &stream : nullptr) {}
 
     Json position() const {
         return {{"now_us", session.now().us()},
@@ -182,6 +184,14 @@ struct Advance {
 class Interactive {
   public:
     std::string load(const Documents& docs) {
+        return prepare_session(docs, false);
+    }
+    std::string load_with_feed(const Documents& docs) {
+        return prepare_session(docs, true);
+    }
+
+  private:
+    std::string prepare_session(const Documents& docs, bool feed) {
         const auto& [input, config, workload, policy, audit] = docs;
         Request request{input, {}, {}, policy, audit};
         if (!config.empty())
@@ -191,15 +201,16 @@ class Interactive {
         if (input.size() > (config.empty() ? 262144U : 1048576U) || config.size() > 65536 ||
             workload.size() > 1048576 || (!workload.empty() && config.empty()))
             return error("limit", "input", "invalid document size or combination");
-        return run(request, [this, audit](Scenario scenario, Policy selected) {
+        return run(request, [this, audit, feed](Scenario scenario, Policy selected) {
             if (scenario.plan.station.size() > 128 ||
                 std::ranges::any_of(scenario.tasks,
                                     [](const Task& t) { return t.id.size() > 128; }))
                 return error("limit", "id", "interactive IDs support up to 128 bytes");
-            return replace(std::move(scenario), selected, audit);
+            return replace(std::move(scenario), selected, audit, feed);
         });
     }
 
+  public:
     std::string advance(Advance request) {
         const auto [until, budget] = request;
         if (!active_ || active_->session.finished())
@@ -210,9 +221,16 @@ class Interactive {
         if (!(budget >= 1 && budget <= 256 && std::floor(budget) == budget))
             return error("InvalidPayload", "budget", "expected 1 to 256 events");
         try {
+            const auto offset = active_->journal.bytes.size();
             const auto step =
                 active_->session.advance(Time::from_us(until), static_cast<std::uint64_t>(budget));
             auto position = active_->position();
+            // A turn dispatches at most 256 events. Only explicit audit retains prior bytes.
+            if (active_->feed) {
+                position["records"] = active_->journal.bytes.substr(offset);
+                if (!active_->audit)
+                    active_->journal.bytes.clear();
+            }
             position["more"] = step.reason == sim::StopReason::budget;
             return success(position);
         } catch (const std::exception& e) {
@@ -227,7 +245,7 @@ class Interactive {
         try {
             const auto& session = active_->session;
             if (op == "reset")
-                return replace(session.scenario(), session.policy(), active_->audit);
+                return replace(session.scenario(), session.policy(), active_->audit, active_->feed);
             if (op == "getReport") {
                 if (!session.finished())
                     return error("InvalidRuntimeState", "report", "finish the experiment first");
@@ -245,9 +263,18 @@ class Interactive {
   private:
     std::unique_ptr<Active> active_;
 
-    std::string replace(Scenario scenario, Policy policy, bool audit) {
-        auto next = std::make_unique<Active>(std::move(scenario), policy, audit);
-        auto response = success(next->position());
+    std::string replace(Scenario scenario, Policy policy, bool audit, bool feed) {
+        auto next = std::make_unique<Active>(std::move(scenario), policy, audit, feed);
+        auto initial = next->position();
+        if (feed) {
+            // Worker-private lookup for enriching journal records, never part of client state.
+            auto& subjects = initial["subjects"] = Json::array();
+            for (const auto& task : next->session.scenario().tasks) {
+                subjects.push_back({task.id, name(task.source), task.destination, task.input_bytes,
+                                    task.output_bytes, task.deadline.us()});
+            }
+        }
+        auto response = success(initial);
         active_ = std::move(next);
         return response;
     }
@@ -267,6 +294,7 @@ EMSCRIPTEN_BINDINGS(orbit_interactive) {
     emscripten::class_<Interactive>("Interactive")
         .constructor<>()
         .function("load", &Interactive::load)
+        .function("loadWithFeed", &Interactive::load_with_feed)
         .function("advance", &Interactive::advance)
         .function("query", &Interactive::query);
 }

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function chrome(origin, paths) {
+export async function chrome(origin, paths, exercise) {
   const binary = process.env.ORBIT_CHROME ?? (process.platform === "darwin"
     ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "google-chrome");
   const profile = await mkdtemp(join(tmpdir(), "orbit-browser-"));
@@ -77,6 +77,15 @@ export async function chrome(origin, paths) {
       for (const domain of ["Runtime", "Log", "Page"])
         await command(domain + ".enable", {}, sessionId);
       done = Promise.withResolvers();
+      if (exercise) {
+        const send = (method, params) => command(method, params, sessionId);
+        await Promise.race([exercise(send, origin + path), done.promise]);
+        assert.deepEqual(errors, []);
+        await command("Target.closeTarget", { targetId });
+        for (let i = 0; workers.size && i < 50; ++i) await delay(20);
+        assert.equal(workers.size, 0, "dedicated worker survived closing Mission Control");
+        continue;
+      }
       const [, report] = await Promise.all([
         command("Page.navigate", { url: origin + path }, sessionId), done.promise,
       ]);
