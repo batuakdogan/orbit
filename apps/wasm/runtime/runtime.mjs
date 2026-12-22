@@ -21,7 +21,7 @@ function expect(condition) {
 export function createRuntime(post, load = loadModule) {
   const clock = new PlaybackClock();
   let state = "Uninitialized", generation = 0, lastId = 0;
-  let experiment, position, timer, manual;
+  let experiment, position, timer, manual, scheduled;
   let snapshots, interval, nextUpdate, sequence = 0, inFlight;
 
   function send(message) {
@@ -40,6 +40,7 @@ export function createRuntime(post, load = loadModule) {
   }
 
   function stop(error) {
+    scheduled = undefined;
     clearTimeout(timer);
     if (manual) {
       reply(manual.id, null, error ?? failure(new OrbitError("Interrupted", "Advance interrupted by control request")));
@@ -72,16 +73,28 @@ export function createRuntime(post, load = loadModule) {
 
   function schedule(delay) {
     const current = generation;
-    timer = setTimeout(() => {
-      if (current === generation && (manual || state === "Running")) turn();
-    }, delay);
+    const next = () => {
+      // A pause and resume can replace a pending turn within the same generation.
+      if (scheduled !== next || current !== generation) return;
+      scheduled = undefined;
+      turn();
+    };
+    scheduled = next;
+    // Yield backlogged work without paying nested timer delays in browsers.
+    if (!delay && globalThis.scheduler?.postTask) {
+      globalThis.scheduler.postTask(next).catch(error => {
+        if (scheduled === next) fatal(failure(error));
+      });
+    } else {
+      timer = setTimeout(next, delay);
+    }
   }
 
   function turn() {
     try {
       const started = performance.now();
       const target = manual?.until ?? clock.target(started);
-      // Check elapsed time between bounded calls. Always yield through a timer.
+      // Check elapsed time between bounded calls. Yield between turns.
       for (let batch = 0; batch < 8; ++batch) {
         position = experiment.advance(target, 32);
         if (!position.more || performance.now() - started >= 4) break;

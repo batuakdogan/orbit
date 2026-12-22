@@ -22,7 +22,10 @@ gh run list --branch main --limit 3
 
 Read [AGENTS.md](../AGENTS.md), the [architecture and five decision records](architecture.md)
 and the relevant component guide. Phase 8B adds the [interactive runtime](interactive-runtime.md).
-Browser work requires separate scope.
+[Phase 8C](browser-validation.md) verifies headless Chrome execution.
+[Phase 8B commit 7694b61](https://github.com/batuakdogan/orbit/commit/7694b6109f9712abd19a1b315f0dd2404a13612f)
+passed [CI](https://github.com/batuakdogan/orbit/actions/runs/50965406986) including
+native, sanitizer and Node worker checks.
 
 ## Completed phases and code map
 
@@ -38,6 +41,7 @@ Browser work requires separate scope.
 | 7 | Supervision, bounded retries and idempotent acceptance | [ownership](../native/recovery.hpp), `native/{recovery,recover,supervision}.cpp` |
 | 8A | Native and WASM replay, module and Node verification | [adapter](../apps/wasm/run.cpp), [C ABI](../apps/wasm/bindings.cpp), [JS](../apps/wasm/bridge.js) |
 | 8B | Stateful WASM, asynchronous client and Node worker parity | [client](../apps/wasm/runtime/client.mjs), [worker runtime](../apps/wasm/runtime/runtime.mjs), [binding](../apps/wasm/interactive.cpp) |
+| 8C | Dedicated worker execution in Chrome and parity checks | [driver](../scripts/browser-smoke.mjs), [browser tests](../tests/browser/run.mjs) |
 
 ## Contracts to preserve
 
@@ -178,11 +182,12 @@ node scripts/runtime-benchmark.mjs
 Never commit operational data, generated workloads, binaries or run logs.
 Licensing and snapshot redistribution remain unresolved.
 
+With installed Chrome run `node scripts/browser-smoke.mjs`. Add `--frozen` for
+local orbital verification, lifetime checks and performance measurements.
+[Browser evidence](browser-validation.md) covers headless Chrome only.
+
 ## Future work only
 
-- **8C** — Verify the browser worker, WASM exceptions, asset resolution and
-  MIME types, structured cloning, timer throttling and shutdown. See the
-  [remaining checks](interactive-runtime.md#browser-verification).
 - **9** — A future mission view needs separate time-tagged ITRS positions with
   matching provenance as described in ADR 003. Contact ranges cannot reconstruct
   positions. Display interpolation must never determine simulated outcomes.

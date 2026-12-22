@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 8B
+## Implemented through Phase 8C
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -29,7 +29,8 @@ The [WebAssembly module](webassembly.md) links the two portable libraries and
 an in-memory adapter. Node.js exercises the compiled module against native Release.
 The [interactive client](interactive-runtime.md) sends asynchronous requests to a
 dedicated module worker. Its WASM object owns one active session. A Node transport
-tests the same worker logic. The monotonic playback clock sets inclusive targets.
+tests the same worker logic. [Browser validation](browser-validation.md) runs
+the client in headless Chrome. The monotonic playback clock sets inclusive targets.
 Only C++ dispatches events and measures scientific outcomes.
 
 ```text
@@ -69,7 +70,7 @@ task transition or metric.
 | 7 · Reliability | Partitions, process exits, bounded retries and rejection of stale results |
 | 8A · WebAssembly | Reproducible build, bounded requests and native parity under Node.js |
 | 8B · Interactive execution | Worker-owned sessions, stepping, bounded snapshots and Node parity |
-| 8C · Browser verification | Pending validation of module loading, transport and playback in browsers |
+| 8C · Browser verification | Dedicated worker execution, controls and scientific parity in Chrome |
 | 9 · Mission control | Offline playback and inspection consistent with recorded state |
 | 10 · Scaling | Measured bottlenecks and equivalence tests for optimizations |
 | 11 · Research release | External reproduction, licensing review, attribution and published limitations |

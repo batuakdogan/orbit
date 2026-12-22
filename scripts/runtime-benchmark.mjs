@@ -42,7 +42,9 @@ async function measure(policy) {
     record("directLoad", run - load);
     while (!direct.advance(end, 32).finished) { /* same batch as the worker */ }
     record("directDispatch32", now() - run);
+    const directFinish = now();
     const directReport = direct.query("getReport");
+    record("directReport", now() - directFinish);
     record("directTotalIncludingReport", now() - load);
     assert.deepEqual(directReport, result);
     const workerLoad = now();
@@ -51,7 +53,9 @@ async function measure(policy) {
     record("workerLoad", advance - workerLoad);
     await worker.advanceUntil(end);
     record("workerDispatch", now() - advance);
+    const workerFinish = now();
     const report = await worker.getReport();
+    record("workerReport", now() - workerFinish);
     record("workerTotalIncludingReport", now() - workerLoad);
     assert.deepEqual(report, result);
 

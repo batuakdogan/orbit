@@ -72,9 +72,11 @@ Speed can be 1, 10, 60, 100, 600, 1000 or 3600. A change reanchors at the old
 target. Resume anchors at the observed cursor, discarding paused time and
 unprocessed playback lag. Delayed timers catch up without skipping events.
 Each automatic or inclusive turn runs at most eight 32-event calls, checking a
-4 ms budget between calls. A timer yields to messages, immediately when behind
-or after 16 ms otherwise. The budget cannot preempt a callback or bound host
-scheduling delays. `lag_us` is target minus observed cursor during playback.
+4 ms budget between calls. Backlogged work yields to another task via
+`scheduler.postTask` when available or a zero-delay timer otherwise. A caught-up
+worker waits 16 ms. Pause and reset invalidate queued callbacks. The budget
+cannot preempt a callback or bound host scheduling delays. `lag_us` is target minus
+observed cursor during playback.
 
 - `getSnapshot()` returns detached values. `now_us` is the last event tick.
   `cursor_us` includes proven idle time up to the requested cutoff. A budget
@@ -166,9 +168,6 @@ clone overhead and browser timing can differ.
 
 ## Browser verification
 
-Phase 8C still needs real module-worker loading, same-origin asset paths and
-`application/wasm`, paired caching, exception handling, BigInt and reviver
-support, buffer detachment, background throttling and termination tests.
-No browser measurements exist. Future rendering needs [separate ITRS samples](decisions/003-portability.md#separate-geometry-from-state)
-with matching UTC origin, catalog IDs, dataset digest, time model and WGS84
-station. Rendering frames and interpolation cannot drive simulation time.
+[Phase 8C](browser-validation.md) exercises the production client and worker
+in headless Chrome. See the [integration contract](browser-validation.md#integration-contract)
+for asset paths, portability gaps and the separate display ephemeris.

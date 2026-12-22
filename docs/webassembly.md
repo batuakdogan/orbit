@@ -160,4 +160,5 @@ directory, with [`application/wasm`](https://developer.mozilla.org/en-US/docs/We
 for the binary. Keep them adjacent or use [`locateFile`](https://emscripten.org/docs/api_reference/module.html)
 to resolve the hashed binary URL from a build manifest. Invalidate both together.
 Single-threaded execution needs no shared memory or cross-origin isolation.
-Browser exception support, worker loading and production asset routing remain untested.
+[Phase 8C](browser-validation.md) verifies worker loading and exception handling
+in headless Chrome. Production asset routing remains untested.

@@ -17,8 +17,9 @@ const sizes = ["wasm", "mjs"].map((type) => {
 
 function times(samples) {
   const result = {};
-  for (const key of ["prepare", "execute", "report"]) {
-    const series = samples.map((s) => s[key]).sort((a, b) => a - b);
+  for (const key of ["prepare", "execute", "report", "total"]) {
+    const series = samples.map(s => key === "total" ? s.prepare + s.execute + s.report : s[key])
+      .sort((a, b) => a - b);
     assert.equal(series.length, 5);
     result[key] = [series[2], series[0], series[4]];
   }

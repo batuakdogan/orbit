@@ -30,8 +30,10 @@ a worker and reject obsolete or repeated results.
 
 **Phase 8B · Interactive runtime.** A dedicated module worker owns a stateful C++
 session. The [asynchronous client](docs/interactive-runtime.md) supports playback,
-stepping and live inspection. Node worker tests cover the shared runtime. Browser
-verification and visualization remain future work.
+stepping and live inspection. Node worker tests cover the shared runtime.
+
+**Phase 8C · Browser validation.** [Headless Chrome checks](docs/browser-validation.md)
+exercise the compiled simulator in dedicated workers. Visualization remains future work.
 
 ## Native setup
 
@@ -241,6 +243,8 @@ node scripts/runtime-parity.mjs
 The offline checks load `build/wasm/orbit.mjs` and its sibling `orbit.wasm`.
 Add `--frozen` to both parity commands only with the original local 24-hour trace.
 See [WebAssembly](docs/webassembly.md) for the input contract and timings.
+With Chrome installed, run `node scripts/browser-smoke.mjs` for offline browser
+validation. The [frozen checks](docs/browser-validation.md#reproduce) use local data.
 
 ## Quality checks
 
@@ -289,7 +293,7 @@ ctest --preset sanitize
 - **4–5** — Offline orbital preprocessing and trace-driven experiments.
 - **6–7** — Local workers and recovery.
 - **8A–8B** — Portable WebAssembly and interactive worker execution.
-- **8C** — Browser verification pending.
+- **8C** — Browser validation in headless Chrome.
 - **9–11** — Mission control, scaling studies and release preparation.
 
 See the [architecture and phase gates](docs/architecture.md) for approved design

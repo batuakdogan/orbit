@@ -27,7 +27,8 @@ The original stateless C ABI remains available. Reset reconstructs the session f
 the immutable scenario. Successful replacement changes the protocol generation.
 C++ tracks the observed cutoff separately from the last event so that inspection
 can account for idle intervals. The worker supplies bounded targets and event
-budgets. Node exercises the common runtime. Browser loading remains unverified.
+budgets. Node exercises the common runtime. [Phase 8C](../browser-validation.md) verifies
+loading and execution in headless Chrome.
 
 The core uses fixed-width time and IDs, checked durations, ordered containers and
 integer decisions. It needs C++ exceptions, calendar types, 64-bit arithmetic and
