@@ -1,10 +1,15 @@
 # Working on ORBIT
 
+Start with the [development handoff](docs/development-handoff.md) and check
+`git status -sb` and the current commit. The handoff records a verified baseline.
+Use the checkout and the current task to resolve later changes.
+
 ## Phase boundary
 
 Phase 8A compiles the [portable simulator](docs/webassembly.md) to WebAssembly
 and checks parity under Node.js. [Worker recovery](docs/fault-tolerance.md) stays native.
-Start Phase 8B only when explicitly requested. Avoid empty modules, placeholder
+Start Phase 8B only when explicitly requested. Phase 8C is tentative.
+Keep browser, visualization and deployment work outside Phase 8A. Avoid empty modules, placeholder
 APIs, fabricated outputs and unrelated infrastructure. Licensing is pending.
 
 Read [the architecture](docs/architecture.md) and linked decisions before changing
@@ -44,3 +49,10 @@ Use the same CMake sequence with `release` and `ubsan` for build changes. Use `s
 on supported toolchains. See the [README](README.md) for the Apple Clang 17 limitation,
 optional clang-tidy and clean build instructions. Report checks actually run and any
 remaining platform gaps.
+
+For portable engine, replay or binding changes, run the [WASM checks](docs/development-handoff.md#reproduction-from-the-repository-root)
+with the existing SDK. Compare individual task outcomes and journal bytes, keeping
+timings separate. Run frozen parity when the original trace is available. Record
+missing inputs explicitly. Keep scheduling in C++ and preserve raw 64-bit JSON
+tokens across the JS boundary. Reuse build directories and check disk space
+before installing tools. Keep at least 8 GiB free on constrained development hosts.
