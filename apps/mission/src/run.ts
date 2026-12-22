@@ -1,3 +1,4 @@
+import type { Inputs, Pair, Study, Task, Fault } from "./research";
 import { bundle, loadData } from "./model";
 import type { Activity, Data, Policy, Snapshot } from "./model";
 
@@ -6,11 +7,19 @@ interface Page {
     rows: Activity[];
     dropped: number;
 }
-interface Engine {
+export interface Engine {
+    getStudy(): Promise<Study>;
+    getComparison(): Promise<Pair>;
     initialize(): Promise<void>;
     state: string;
     generation: number;
-    loadExperiment(input: { trace: string; config: string; policy: Policy; feed: true }): Promise<void>;
+    loadExperiment(input: {
+        trace: string;
+        config: string;
+        policy: Policy;
+        faults?: string;
+        feed: true;
+    }): Promise<void>;
     setPlaybackSpeed(rate: number): Promise<void>;
     getSnapshot(): Promise<Snapshot>;
     getEvents(after: number, limit: number): Promise<Page>;
@@ -32,9 +41,13 @@ export interface Frame {
     log: Activity[];
     dropped: number;
     generation: number;
+    faults: Fault[];
+    follow?: Task;
+    center?: string[];
 }
 interface View {
     data?: Data;
+    inputs?: Inputs;
     frame?: Frame;
     busy: string;
     error?: string;
@@ -121,7 +134,13 @@ export class Run {
         const trim = Math.max(0, log.length - 16384);
         if (engine.generation === generation)
             this.update({
-                frame: { snap, generation, log: trim ? log.slice(trim) : log, dropped: dropped + trim },
+                frame: {
+                    snap,
+                    generation,
+                    faults: this.view.inputs!.faults,
+                    log: trim ? log.slice(trim) : log,
+                    dropped: dropped + trim,
+                },
             });
     }
     private async refresh() {
@@ -147,7 +166,11 @@ export class Run {
             const engine = this.engine!;
             const [data] = await Promise.all([loadData(), engine.initialize()]);
             if (this.stopped) return;
-            this.update({ data, busy: "Loading orbital state" });
+            this.update({
+                data,
+                inputs: { config: data.config, faults: [] },
+                busy: "Loading orbital state",
+            });
             await engine.loadExperiment({
                 trace: data.text,
                 config: data.config,
@@ -195,7 +218,8 @@ export class Run {
                 if (op === "policy" && typeof value === "string") {
                     await e.loadExperiment({
                         trace: data.text,
-                        config: data.config,
+                        config: this.view.inputs!.config,
+                        faults: JSON.stringify(this.view.inputs!.faults),
                         policy: value,
                         feed: true,
                     });
@@ -222,9 +246,62 @@ export class Run {
             this.fail(error);
         }
     };
+    async study() {
+        if (this.view.busy || !this.engine || this.engine.state === "Running")
+            throw Error("Pause before inspecting tasks.");
+        return this.engine.getStudy();
+    }
+    async apply(inputs: Inputs, policy: Policy, at: number) {
+        const { data, busy } = this.view;
+        const e = this.engine;
+        if (!e || !data || busy || this.stopped) return;
+        this.update({ busy: "Applying" });
+        this.pending = undefined;
+        try {
+            await this.draining;
+            if (e.state === "Running") await e.pause();
+            await e.loadExperiment({
+                trace: data.text,
+                config: inputs.config,
+                faults: JSON.stringify(inputs.faults),
+                policy,
+                feed: true,
+            });
+            this.played = false;
+            this.update({ inputs });
+            if (at > 0) await e.advanceUntil(at);
+            await this.refresh();
+        } catch (error) {
+            if (e.state === "Error") this.fail(error);
+            else await this.refresh();
+            throw error;
+        }
+    }
     destroy() {
         this.stopped = true;
         this.listeners.clear();
         void this.engine?.destroy();
+    }
+}
+// Isolated analysis and playback never replace the live worker's queues.
+export async function sandbox(data: Data, inputs: Inputs, policy: Policy, signal: AbortSignal) {
+    const url = bundle + "apps/wasm/runtime/client.mjs";
+    const { OrbitEngine } = await import(/* @vite-ignore */ url);
+    signal.throwIfAborted();
+    const e: Engine = new OrbitEngine({ snapshotHz: 0 });
+    signal.addEventListener("abort", () => void e.destroy(), { once: true });
+    try {
+        await e.initialize();
+        await e.loadExperiment({
+            trace: data.text,
+            config: inputs.config,
+            faults: JSON.stringify(inputs.faults),
+            policy,
+            feed: true,
+        });
+        return e;
+    } catch (error) {
+        await e.destroy();
+        throw error;
     }
 }

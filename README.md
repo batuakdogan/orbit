@@ -40,6 +40,10 @@ on an interactive CesiumJS globe. Inspect predicted passes, step through real
 worker events and replay the same workload under either policy. The frontend
 is optional for native and headless work.
 
+**Phase 10 · Interactive experiments.** [Compare ECF and EGD](docs/interactive-experiments.md)
+on one workload, inspect placement forecasts and replay task events. Model a
+satellite or link outage and measure the consequences at the ground station.
+
 ## Native setup
 
 CI targets macOS ARM64 and Ubuntu x86-64. Linux ARM64 is a portability goal.
@@ -263,7 +267,10 @@ npm ci --prefix apps/mission --ignore-scripts
 npm run dev --prefix apps/mission
 ```
 
-Open [Mission Control](http://127.0.0.1:5173/). Use `npm run build --prefix apps/mission`
+Open [Mission Control](http://127.0.0.1:5173/). Choose **Run demo** for a guided
+task replay when the trace contains a suitable example. **Experiment** sets up a
+new run. **Compare** measures both policies over the full day without moving
+the paused simulation. Use `npm run build --prefix apps/mission`
 for a local production build. The [guide](docs/mission-control.md) covers controls,
 source attribution, browser checks and redistribution limits. Keep the prepared
 data and static build local.
@@ -318,7 +325,7 @@ ctest --preset sanitize
 - **8C** — Browser validation in headless Chrome.
 - **9A–9B** — Mission Control design and interactive application.
 - **10** — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
-- **11** — Production readiness and deployment.
+- **11** — Production readiness and Vercel deployment.
 - **12** — Advanced engineering research.
 - **13** — Technical publication and open-source release.
 

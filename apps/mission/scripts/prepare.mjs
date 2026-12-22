@@ -78,6 +78,7 @@ for (const [name, quality] of [
 const hash = createHash("sha256");
 for (const [path, bytes] of files) hash.update(path).update(bytes);
 hash.update(readFileSync("package-lock.json"));
+hash.update(readFileSync("scripts/prepare.mjs"));
 const key = hash.digest("hex").slice(0, 20);
 const target = join(dist, key);
 mkdirSync(dist, { recursive: true });
@@ -90,7 +91,11 @@ for (const [path, bytes] of files) {
     writeFileSync(file, bytes);
 }
 for (const dir of ["Assets", "ThirdParty", "Workers", "Widgets"]) {
-    cpSync("node_modules/cesium/Build/Cesium/" + dir, join(target, "cesium", dir), { recursive: true });
+    cpSync("node_modules/cesium/Build/Cesium/" + dir, join(target, "cesium", dir), {
+        recursive: true,
+        // Synced desktops can contain numbered duplicate files outside the package.
+        filter: (src) => !/ \d+\.[^/]+$/.test(src),
+    });
 }
 for (const file of ["LICENSE.md", "ThirdParty.json", "ThirdParty.extra.json"])
     cpSync("node_modules/cesium/" + file, join(target, "cesium", file));

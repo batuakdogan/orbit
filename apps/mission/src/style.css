@@ -918,3 +918,82 @@ footer {
         transition: none !important;
     }
 }
+
+.demoButton,
+.compareButton {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font:
+        500 13px "IBM Plex Sans",
+        sans-serif;
+    color: var(--ice);
+    padding: 5px 9px;
+    border: 1px solid #345360;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+.compareButton {
+    color: var(--text);
+    border-color: var(--edge);
+}
+.simFlag {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    background: #251b16;
+    border: 1px solid #925a45;
+    color: #ffb08c;
+    padding: 5px 9px;
+    font: 12px var(--mono);
+    pointer-events: none;
+}
+.caution {
+    color: #ffb08c;
+}
+@media (max-width: 1100px) {
+    header .scenario,
+    .compareButton {
+        display: none;
+    }
+}
+@media (max-width: 900px) {
+    header .status {
+        position: static;
+        transform: none;
+    }
+}
+@media (max-width: 750px) {
+    header .status {
+        display: none;
+    }
+    .demoButton {
+        padding: 4px 6px;
+        font-size: 12px;
+    }
+}
+@media (max-width: 410px) {
+    .demoButton svg,
+    header .select + button svg:not(.tool svg) {
+        display: none;
+    }
+    header time {
+        font-size: 11px;
+    }
+}
+@media (max-width: 360px) {
+    header time {
+        display: none;
+    }
+    header .select {
+        margin-left: auto;
+    }
+}
+@media (max-width: 749px) and (orientation: portrait) {
+    .work nav .tool {
+        width: 10vw;
+    }
+    .camera .tool {
+        width: 9vw;
+    }
+}

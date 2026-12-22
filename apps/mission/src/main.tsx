@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bundle, initialLayers, dateLabel, utc } from "./model";
 import type { Layers } from "./model";
 import { Run } from "./run";
@@ -9,11 +9,26 @@ import { panels, Sidebar, PolicyMenu, Inspector, Console, Recent } from "./Panel
 import type { Panel } from "./Panels";
 import { Timeline } from "./Timeline";
 import "./style.css";
+import type { Section } from "./research";
+import type { Frame } from "./run";
+const Lab = lazy(() => import("./Lab"));
 
 Object.assign(window, { CESIUM_BASE_URL: bundle + "cesium/" });
 
 function Mission({ run }: { run: Run }) {
-    const { frame, data, error, busy } = useSyncExternalStore(run.subscribe, run.read);
+    const {
+        frame: live,
+        inputs,
+        data,
+        error,
+        busy: progress,
+    } = useSyncExternalStore(run.subscribe, run.read);
+    const [section, setSection] = useState<Section>();
+    const [active, setActive] = useState<Section>();
+    const [workspace, key] = useState(0);
+    const [preview, show] = useState<Frame>();
+    const frame = preview ?? live;
+    const busy = preview ? "" : progress;
     const [selected, setSelected] = useState(""),
         [tracked, setTracked] = useState(false);
     const [panel, setPanel] = useState<Panel>(),
@@ -26,7 +41,29 @@ function Mission({ run }: { run: Run }) {
         canvas = useRef<HTMLCanvasElement>(null);
     const scene = useRef<Earth | null>(null);
     const { command } = run;
+    const closeLab = () => {
+        setActive(undefined);
+        setSection(undefined);
+        show(undefined);
+    };
+    const launch = async (s: Section) => {
+        if (progress) return;
+        if (active === s) {
+            closeLab();
+            return;
+        }
+        if (live?.snap.state === "Running") await command("pause");
+        setPanel(undefined);
+        setSelected("");
+        setTracked(false);
+        setEvents(false);
+        show(undefined);
+        key((x) => x + 1);
+        setActive(s);
+        setSection(s);
+    };
     const select = (id: string) => {
+        closeLab();
         setSelected(id);
         setTracked(false);
         setPanel(undefined);
@@ -37,6 +74,7 @@ function Mission({ run }: { run: Run }) {
         scene.current?.home();
     };
     const open = (id: Panel) => {
+        closeLab();
         setPanel((old) => (old === id ? undefined : id));
         if (window.innerWidth < 1150) setSelected("");
         setTracked(false);
@@ -75,7 +113,8 @@ function Mission({ run }: { run: Run }) {
         const keys = (e: KeyboardEvent) => {
             if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
             if (e.key === "Escape") {
-                if (panel) setPanel(undefined);
+                if (section) closeLab();
+                else if (panel) setPanel(undefined);
                 else if (selected) select("");
                 else setEvents(false);
                 return;
@@ -85,6 +124,7 @@ function Mission({ run }: { run: Run }) {
                 e.target.closest("input,select,textarea,button,[contenteditable]")
             )
                 return;
+            if (section) return;
             if (e.code === "Space") {
                 e.preventDefault();
                 void command("toggle");
@@ -96,7 +136,7 @@ function Mission({ run }: { run: Run }) {
         };
         document.addEventListener("keydown", keys);
         return () => document.removeEventListener("keydown", keys);
-    }, [command, panel, selected]);
+    }, [command, panel, selected, section]);
     useEffect(() => {
         if (!host.current || !canvas.current || !data || !frame || error) return;
         try {
@@ -119,12 +159,27 @@ function Mission({ run }: { run: Run }) {
     }, [data, !!frame, error]);
     useEffect(() => {
         if (frame)
-            scene.current?.update({ snap: frame.snap, selected, tracked, layers, hiddenPaths: hidden });
+            scene.current?.update({
+                snap: frame.snap,
+                selected,
+                tracked,
+                layers: frame.follow
+                    ? { ...layers, station: true, transfers: true, labels: true }
+                    : layers,
+                hiddenPaths: hidden,
+                center: frame.center,
+                faults: frame.faults,
+                replacement: frame.faults.length
+                    ? frame.log.findLast(
+                          (e) => e.type === "replacement" && e.at_us === frame.snap.cursor_us,
+                      )?.to
+                    : undefined,
+            });
     }, [frame, selected, tracked, layers, hidden]);
     useEffect(() => {
         if (graphicsError) void command("pause");
     }, [graphicsError, command]);
-    if (error || !data || !frame)
+    if (error || !data || !frame || !live || !inputs)
         return (
             <div className="loading" role={error ? "alert" : "status"}>
                 <Mark />
@@ -161,6 +216,16 @@ function Mission({ run }: { run: Run }) {
                 <span className="scenario">
                     {scenario} / {data.m.horizon_us / 3.6e9}h
                 </span>
+                <button className="demoButton" onClick={() => launch("Demo")}>
+                    <Icon name="play" size={13} /> Run demo
+                </button>
+                <button
+                    aria-pressed={active === "Compare"}
+                    className="compareButton"
+                    onClick={() => launch("Compare")}
+                >
+                    Compare
+                </button>
                 <span className="status" aria-live="polite">
                     <Icon
                         name={
@@ -172,13 +237,17 @@ function Mission({ run }: { run: Run }) {
                         }
                         size={18}
                     />
-                    {busy && busy !== "Updating" ? busy : snap.state}
+                    {preview ? "Replay" : busy && busy !== "Updating" ? busy : snap.state}
                 </span>
                 <time title={utc(data.epoch, t)}>
                     <span>{dateLabel(data.epoch, t)}</span> {utc(data.epoch, t).slice(11, 19)} UTC
                 </time>
                 <span className="divider" />
-                <PolicyMenu policy={snap.policy} disabled={!!busy} set={(p) => command("policy", p)} />
+                <PolicyMenu
+                    policy={snap.policy}
+                    disabled={!!busy || !!section}
+                    set={(p) => command("policy", p)}
+                />
                 <Tool
                     icon="settings"
                     label="Display settings"
@@ -211,6 +280,7 @@ function Mission({ run }: { run: Run }) {
                         label="Event history"
                         aria-pressed={events}
                         onClick={() => {
+                            closeLab();
                             setEvents(!events);
                             if (window.innerWidth < 750) {
                                 setPanel(undefined);
@@ -222,10 +292,39 @@ function Mission({ run }: { run: Run }) {
                     <Tool
                         icon="setup"
                         label="Experiment"
-                        aria-pressed={panel === "setup"}
-                        onClick={() => open("setup")}
+                        aria-pressed={active === "Experiment"}
+                        onClick={() => launch("Experiment")}
+                    />
+                    <Tool
+                        icon="tasks"
+                        label="Task explorer"
+                        aria-pressed={active === "Tasks"}
+                        onClick={() => launch("Tasks")}
+                    />
+                    <Tool
+                        icon="fault"
+                        label="Fault injection"
+                        aria-pressed={active === "Faults"}
+                        onClick={() => launch("Faults")}
                     />
                 </nav>
+                {section && (
+                    <Suspense fallback={<aside className="sidebar">Loading experiment tools…</aside>}>
+                        <Lab
+                            key={workspace}
+                            onTab={setActive}
+                            initial={section}
+                            run={run}
+                            data={data}
+                            inputs={inputs}
+                            frame={live}
+                            busy={progress}
+                            close={closeLab}
+                            show={show}
+                            focus={focus}
+                        />
+                    </Suspense>
+                )}
                 {panel && (
                     <Sidebar
                         {...props}
@@ -259,6 +358,11 @@ function Mission({ run }: { run: Run }) {
                             />
                         )}
                     </div>
+                    {(snap.active_faults?.length ?? 0) > 0 && (
+                        <span className="simFlag">
+                            Simulated fault · {snap.active_faults!.map((i) => "F" + i).join(", ")}
+                        </span>
+                    )}
                     {graphicsError && (
                         <div className="warning" role="alert">
                             {graphicsError}
@@ -303,7 +407,19 @@ function Mission({ run }: { run: Run }) {
                     close={() => setEvents(false)}
                 />
             )}
-            <Timeline {...props} history={layers.history} />
+            <Timeline
+                {...props}
+                busy={preview ? "Replay" : busy}
+                command={
+                    preview
+                        ? async () => {}
+                        : async (op, value) => {
+                              if (section) closeLab();
+                              await command(op, value);
+                          }
+                }
+                history={layers.history}
+            />
         </main>
     );
 }

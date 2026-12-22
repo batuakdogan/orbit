@@ -100,7 +100,10 @@ class ContactIndex {
     [[nodiscard]] std::vector<Satellite> neighbors(Satellite node, Time when) const;
     [[nodiscard]] std::optional<Slot> next_slot(Link link, Time ready, std::int64_t bytes) const;
 
+    void cap(Link link, std::int64_t rate);
+
   private:
+    std::map<Link, std::int64_t> caps_;
     std::map<Link, std::vector<Contact>> links_;
     [[nodiscard]] const Contact* find(Link link, Time when) const;
 };
@@ -128,11 +131,22 @@ struct Task {
     bool operator==(const Task&) const = default;
 };
 
+enum class FaultKind : std::uint8_t { satellite, cpu, link, bandwidth };
+struct Fault {
+    FaultKind kind{};
+    Link target;
+    Time start;
+    Timestamp end;
+    std::int64_t rate{};
+    bool operator==(const Fault&) const = default;
+};
+
 struct Scenario {
     std::string name;
     Plan plan;
     std::vector<Task> tasks;
     std::vector<Interval> outages;
+    std::vector<Fault> faults{};
 };
 
 struct Decision {
@@ -140,6 +154,29 @@ struct Decision {
     Time input_ready;
     Time compute_finish;
     Timestamp delivery;
+};
+
+struct Projection {
+    Satellite node;
+    Time cpu;
+    Timestamp input, start, finish, ground, delivery;
+    std::string reason;
+};
+struct Placement {
+    Time at;
+    Satellite executor;
+    std::vector<Projection> candidates;
+};
+struct Milestone {
+    Time at;
+    std::string action;
+    Satellite executor;
+    unsigned attempt;
+    unsigned fault;
+};
+struct Audit {
+    std::vector<Placement> decisions;
+    std::vector<Milestone> history;
 };
 
 struct Result {
@@ -160,6 +197,9 @@ struct Result {
     unsigned retries{};
     unsigned successful_retries{};
     unsigned accepted_results{};
+    unsigned assignments{};
+    std::int64_t retransmitted_bytes{};
+    std::map<Satellite, std::int64_t> cancelled_cpu_us{};
 };
 
 struct ActiveTransfer {
@@ -176,13 +216,16 @@ struct Inspection {
     std::map<Satellite, std::vector<std::string>> processors;
     std::vector<Interval> visible;
     std::vector<Link> disrupted;
+    std::vector<unsigned> active_faults;
     std::vector<ActiveTransfer> transfers;
 };
 
 // Owns its inputs and callback state. An optional journal is borrowed for the session.
 class Session {
   public:
-    Session(Scenario scenario, Policy policy, std::ostream* journal = nullptr);
+    Session(Scenario scenario, Policy policy, std::ostream* journal = nullptr,
+            bool observe = false);
+    [[nodiscard]] const Audit& audit(std::size_t index) const;
     ~Session();
     [[nodiscard]] Time now() const;
     [[nodiscard]] bool finished() const;

@@ -35,8 +35,11 @@ export function validate(op, payload) {
       break;
     case "loadExperiment": {
       const synthetic = Object.hasOwn(payload ?? {}, "scenario");
-      fields(payload, synthetic ? ["scenario", "policy", "audit", "feed"] :
-        ["trace", "config", "workload", "policy", "audit", "feed"]);
+      fields(payload, synthetic ? ["scenario", "policy", "audit", "feed", "faults"] :
+        ["trace", "config", "workload", "policy", "audit", "feed", "faults"]);
+      check(payload.faults === undefined || (typeof payload.faults === "string" &&
+        payload.faults.length > 0 && payload.faults.length <= 8192 && !payload.faults.includes("\0")),
+        "InvalidPayload", "Invalid fault document");
       check(payload.feed === undefined || typeof payload.feed === "boolean",
         "InvalidPayload", "Expected feed flag");
       check(["ecf", "egd"].includes(payload.policy), "UnknownPolicy", "Expected ecf or egd", "policy");
@@ -84,7 +87,7 @@ export function validate(op, payload) {
       check(Number.isSafeInteger(payload.sequence), "InvalidPayload", "Missing sequence");
       break;
     case "start": case "pause": case "resume": case "reset": case "destroy":
-    case "getSnapshot": case "getMetrics": case "getActiveTransfers": case "getReport":
+    case "getStudy": case "getComparison": case "getSnapshot": case "getMetrics": case "getActiveTransfers": case "getReport":
       fields(payload, []);
       break;
     default:

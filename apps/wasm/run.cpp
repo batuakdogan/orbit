@@ -1,5 +1,6 @@
 #include "run.hpp"
 #include "orbit/orbital.hpp"
+#include <map>
 
 #include <nlohmann/json.hpp>
 
@@ -99,6 +100,44 @@ std::string run(const Request& request, const Open& open) {
             scenario = read_scenario(input);
             if (scenario.tasks.size() > 2048)
                 return error("limit", where, "module supports up to 2048 tasks");
+        }
+        if (!request.faults.empty()) {
+            where = "faults";
+            if (request.faults.size() > 8192)
+                throw std::invalid_argument("fault document too large");
+            const auto changes = Json::parse(request.faults);
+            if (!changes.is_array() || changes.size() > 16)
+                throw std::invalid_argument("expected at most 16 faults");
+            const auto node = [&](const std::string& id) {
+                for (const auto& [sat, rate] : scenario.plan.compute_rate_units_per_second)
+                    if (name(sat) == id)
+                        return sat;
+                throw std::invalid_argument("unknown satellite");
+            };
+            for (const auto& entry : changes) {
+                const auto key = entry.at("kind").get<std::string>();
+                static const std::map<std::string, FaultKind> types{
+                    {"satellite", FaultKind::satellite},
+                    {"cpu", FaultKind::cpu},
+                    {"link", FaultKind::link},
+                    {"bandwidth", FaultKind::bandwidth}};
+                if (!types.contains(key) || entry.size() != 6)
+                    throw std::invalid_argument("invalid fault");
+                const auto first = node(entry.at("from"));
+                const auto to = entry.at("to").get<std::string>();
+                const auto number = [&](const char* field) {
+                    const auto& n = entry.at(field);
+                    if (!n.is_number_unsigned() || n.get<std::uint64_t>() > 9007199254740991ULL)
+                        throw std::invalid_argument("invalid fault field");
+                    return n.get<std::int64_t>();
+                };
+                const auto link =
+                    to == scenario.plan.station ? downlink(first) : pair_link(first, node(to));
+                scenario.faults.push_back(
+                    {types.at(key), link, Time::from_us(number("start_us")),
+                     entry.at("end_us").is_null() ? Timestamp{} : Time::from_us(number("end_us")),
+                     number("rate")});
+            }
         }
         where = "simulation";
         if (open)

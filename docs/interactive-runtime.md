@@ -119,6 +119,18 @@ Assignment, submission, compute, transfer, missed deadline and acceptance events
 are observations. Only the snapshot describes what remains active. A concurrent
 reader must cap displayed rows at its snapshot's `event_count`.
 
+## Experiment queries
+
+`loadExperiment` also accepts `faults`, a JSON string containing up to 16
+[modeled changes](interactive-experiments.md#failure-and-recovery-model).
+Reset preserves this scenario. With `feed: true`, `getStudy()` returns observed
+tasks, milestones, decision records and cursor metrics. A stopped or completed
+run can request `getComparison()` to finish independent copies under both
+policies. This result includes both studies, paired statistics, the canonical
+workload digest and separate elapsed worker milliseconds. With faults present,
+it includes nominal metrics for each policy. Neither query advances the live
+session. The UI runs the full comparison in a disposable worker.
+
 ## Transport, ownership and errors
 
 Protocol v1 requests carry `{v, id, generation, op, payload}`. Positive safe
@@ -131,7 +143,7 @@ generation. The client rejects stale replies and ignores stale notifications.
 includes a snapshot at up to `snapshotHz` (default 10, maximum 20). Zero sends
 only clock and event progress at up to 10 Hz. One sequence may await a one-way
 `ack` at a time. Intermediate updates coalesce. The client caps pending calls
-at 32 and allows one each of load, snapshot and final report at a time.
+at 32 and allows one each of load, snapshot, study, comparison and final report at a time.
 
 Supply original JSON text or dedicated UTF-8 ArrayBuffers. Posting transfers and
 detaches those buffers even if later validation fails. Absent or null workload

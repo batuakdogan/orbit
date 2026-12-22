@@ -1,6 +1,7 @@
 #pragma once
 
 #include "orbit/experiment.hpp"
+#include <set>
 
 namespace orbit::experiment {
 
@@ -14,10 +15,12 @@ struct Snapshot {
     Time now;
     std::map<Satellite, Time> cpu;
     std::map<Link, Timestamp> links;
+    std::set<Satellite> unavailable{};
 };
 
 Timestamp predict_arrival(const Snapshot& view, Link link, Time ready, std::int64_t bytes);
-Decision choose(const Snapshot& view, const Task& task, Policy policy);
+std::optional<Decision> choose(const Snapshot& view, const Task& task, Policy policy,
+                               std::vector<Projection>* audit);
 void validate(const Scenario& scenario);
 
 } // namespace orbit::experiment

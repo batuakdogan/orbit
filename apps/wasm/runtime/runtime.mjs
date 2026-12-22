@@ -217,6 +217,14 @@ export function createRuntime(post, load = loadModule) {
           turn();
           return;
         }
+        case "getComparison": {
+          expect(state === "Paused" || state === "Completed");
+          const current = generation;
+          const data = await experiment.compare();
+          check(current === generation && state !== "Destroyed", "StaleGeneration", "Experiment replaced");
+          reply(id, data);
+          return;
+        }
         case "getEvents":
           reply(id, experiment.events(payload.after, payload.limit));
           return;

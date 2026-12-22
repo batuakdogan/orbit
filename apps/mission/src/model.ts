@@ -70,6 +70,7 @@ export interface Activity {
 export interface Snapshot {
     state: string;
     policy: Policy;
+    active_faults?: number[];
     cursor_us: number;
     now_us: number;
     events: number;

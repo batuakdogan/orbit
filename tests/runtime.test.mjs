@@ -491,3 +491,80 @@ test("pause interrupts an inclusive advance and resume preserves its partial wor
   assert.deepEqual(messages.at(-1).result, expected.result);
   await send(8, 1, "destroy");
 });
+
+test("isolated comparison reuses one workload and never advances the observed session", async t => {
+  const client = await engine(t);
+  await client.loadExperiment({ ...nominal, feed: true });
+  assert.deepEqual((await client.getStudy()).tasks, []);
+  const result = await client.getComparison();
+  assert.equal(result.matched.both, 1);
+  assert.equal(result.matched.matched_egd_minus_ecf_us.mean, -7000000);
+  assert.equal(result.ecf.metrics.on_time, 0);
+  assert.equal(result.egd.metrics.on_time, 1);
+  assert.equal(result.egd.tasks[0].decisions[0].executor, "B");
+  const winner = result.egd.tasks[0].decisions[0].candidates.find(c => c.node === "B");
+  assert.deepEqual([winner.input, winner.start, winner.finish, winner.ground, winner.delivery],
+    [1005004, 1005004, 4005004, 5000000, 6003003]);
+  assert.equal(result.ecf.tasks[0].executor, "A");
+  assert.deepEqual((await client.getStudy()).tasks, []);
+  await client.advanceUntil(1005004);
+  const task = (await client.getStudy()).tasks[0];
+  assert.equal(task.delivery_us, null);
+  assert.equal(task.compute_finish_us, null);
+  assert.deepEqual(task.history.map(m => m.at), [0, 0, 0, 1005004, 1005004]);
+  assert.equal(task.decisions[0].executor, task.executor);
+});
+
+test("regeneration preserves paired task identity across resource changes", async t => {
+  const client = await engine(t);
+  const cfg = { ...JSON.parse(orbital.config), count: 6, cutoff_us: 1000000 };
+  async function compare(settings) {
+    await client.loadExperiment({ ...orbital, config: JSON.stringify(settings), feed: true });
+    return client.getComparison();
+  }
+  const first = await compare(cfg);
+  const identity = ({ id, source, submission_us, deadline_us, input_bytes, output_bytes, work_units }) =>
+    [id, source, submission_us, deadline_us, input_bytes, output_bytes, work_units];
+  assert.deepEqual(first.ecf.tasks.map(identity), first.egd.tasks.map(identity));
+  const again = await compare(cfg);
+  assert.deepEqual(first.egd, again.egd);
+  assert.equal(first.workload_sha256, again.workload_sha256);
+  const faster = await compare({ ...cfg, rates_units_s: [30, 20] });
+  assert.equal(first.workload_sha256, faster.workload_sha256);
+  assert.notEqual(first.ecf.tasks[0].compute_finish_us, faster.ecf.tasks[0].compute_finish_us);
+  const changed = await compare({ ...cfg, seed: 7 });
+  assert.notDeepEqual(first.ecf.tasks.map(identity), changed.ecf.tasks.map(identity));
+  assert.notEqual(first.workload_sha256, changed.workload_sha256);
+});
+
+test("absolute faults survive reset, keep nominal references and stay hidden before injection", async t => {
+  const client = await engine(t);
+  const outage = { kind: "satellite", from: "B", to: "G", start_us: 2000000, end_us: 4500000, rate: 0 };
+  const run = { ...nominal, feed: true, audit: true, faults: JSON.stringify([outage]) };
+  await client.loadExperiment(run);
+  await client.advanceUntil(1999999);
+  assert.deepEqual((await client.getSnapshot()).active_faults, []);
+  assert.equal((await client.getTask("T1")).executor, "B");
+  const result = await client.getComparison();
+  assert.equal(result.nominal.egd.on_time, 1);
+  assert.equal(result.egd.metrics.on_time, 0);
+  assert.equal(result.egd.tasks[0].assignments, 2);
+  assert.equal(result.egd.tasks[0].accepted_results, 1);
+  assert.equal(result.egd.metrics.processors.B.busy_us, 994996);
+  await client.advanceUntil(2000000);
+  assert.deepEqual((await client.getSnapshot()).active_faults, [1]);
+  assert.equal((await client.getTask("T1")).executor, "A");
+  await client.advanceUntil(end);
+  const events = (await client.getEvents()).rows;
+  assert.deepEqual(events.filter(e => e.type.startsWith("fault.")).map(e => e.at_us), [2000000, 4500000]);
+  assert.equal(events.find(e => e.type === "replacement").to, "A");
+  const first = await client.getReport();
+  await client.reset();
+  await client.advanceUntil(end);
+  assert.deepEqual(await client.getReport(), first);
+  for (const changes of [[outage, outage], [{ ...outage, from: "C" }],
+    [{ ...outage, start_us: 4500001 }], [{ ...outage, kind: "bandwidth", rate: 1000000 }]]) {
+    await rejects(client.loadExperiment({ ...run, faults: JSON.stringify(changes) }), "InvalidExperiment");
+    assert.deepEqual(await client.getReport(), first);
+  }
+});

@@ -33,6 +33,7 @@ function decode(input) {
 export class Experiment {
   #binding;
   #feed;
+  #seed;
   constructor(module) {
     this.#binding = new module.Interactive();
   }
@@ -46,8 +47,10 @@ export class Experiment {
     const docs = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, decode(value)]));
     validate("loadExperiment", docs);
     const { scenario, trace, config = "", workload, policy, audit = false } = docs;
-    const request = { input: scenario ?? trace, config, workload: workload ?? "", policy, audit };
-    return this.#replace(result(input.feed ? this.#live.loadWithFeed(request) : this.#live.load(request)));
+    const request = { input: scenario ?? trace, config, workload: workload ?? "", policy, audit, faults: docs.faults ?? "" };
+    const value = result(input.feed ? this.#live.loadWithFeed(request) : this.#live.load(request));
+    this.#seed = config ? parse(config).seed : 0;
+    return this.#replace(value);
   }
 
   #replace({ subjects, ...position }) {
@@ -68,6 +71,16 @@ export class Experiment {
       delete position.records;
     }
     return position;
+  }
+
+  async compare() {
+    const started = performance.now();
+    const data = this.query("getComparison");
+    const bytes = new TextEncoder().encode(this.query("getWorkload", String(this.#seed)));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    data.workload_sha256 = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+    data.worker_ms = performance.now() - started;
+    return data;
   }
 
   query(op, id = "") {
@@ -100,18 +113,25 @@ export class EventFeed {
       if (!line) continue;
       const { kind, id, at_us, outcome } = parse(line);
       if (outcome !== "executed") continue;
-      const match = /^task\.([\w-]+)\.(submit|assign|compute\.(?:start|finish)|input\.(?:start|arrive|interrupt)|downlink\.(?:start|accept|interrupt)|deadline\.missed)(?:\.(.+))?$/.exec(kind);
+      const fault = /^fault\.(\d+)\.([\w-]+)\.([\w-]+)\.(begin|restore)$/.exec(kind);
+      if (fault) {
+        this.#rows[this.count % this.#rows.length] = { index: ++this.count, id, at_us,
+          type: "fault." + fault[4], task: "F" + fault[1], from: fault[2], to: fault[3] };
+        continue;
+      }
+      const match = /^task\.([\w-]+)\.(submit|assign|invalidated|exhausted|compute\.(?:start|finish)|input\.(?:start|arrive|interrupt)|downlink\.(?:start|accept|interrupt)|deadline\.missed)(?:\.(.+))?$/.exec(kind);
       if (!match) continue;
       const [, task, type, detail] = match;
       const spec = this.#tasks.get(task);
       if (!spec) continue;
+      const replacement = type === "assign" && spec.executor;
       if (type === "assign") spec.executor = detail.split(".").at(-1);
       const input = type.startsWith("input.");
       const ground = type.startsWith("downlink.");
       const from = input || !spec.executor || type === "assign" ? spec.source : spec.executor;
       const to = ground ? spec.station : input || type === "assign" ? spec.executor : undefined;
       this.#rows[this.count % this.#rows.length] = {
-        index: this.count + 1, id, at_us, task, type, from, to,
+        index: this.count + 1, id, at_us, task, type: replacement ? "replacement" : type, from, to,
         ...(input || ground ? { attempt: Number(detail), bytes: input ? spec.input : spec.output } : {}),
         ...(type === "downlink.accept" ? { late: at_us > spec.deadline } : {}),
       };

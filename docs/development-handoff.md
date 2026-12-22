@@ -6,10 +6,12 @@ ORBIT studies distributed computation across intermittently connected satellites
 When a satellite generates a task, how does anticipating downlinks affect on-time
 ground delivery compared with minimizing compute finish time?
 
-Phase 9B was verified locally from the Phase 8C checkout at `4e7d49d` plus the
-[design proposal](mission-control-design.md). See [Mission Control](mission-control.md)
-for setup, source credits, measurements and current constraints. No public build
-or deployment is configured.
+Phase 10 extends the published Phase 9B baseline `cba3fcd`
+([passing CI](https://github.com/batuakdogan/orbit/actions/runs/51013918548)).
+See [Mission Control](mission-control.md) for setup and source credits and
+[interactive experiments](interactive-experiments.md) for local verification,
+the paired results and portable failure semantics. The Phase 10 changes were
+tested locally. No public build or deployment is configured.
 
 The verified Phase 8A implementation on [main](https://github.com/batuakdogan/orbit)
 is [ece6000](https://github.com/batuakdogan/orbit/commit/ece6000e64b8a7e05d3cf3206b49c98381888033).
@@ -49,11 +51,12 @@ native, sanitizer and Node worker checks.
 | 8C | Dedicated worker execution in Chrome and parity checks | [driver](../scripts/browser-smoke.mjs), [browser tests](../tests/browser/run.mjs) |
 | 9A | Approved Mission Control design | [design document](mission-control-design.md) |
 | 9B | Interactive globe, offline ephemeris and bounded event history | [application](../apps/mission/src/main.tsx), [export](../orbital/display.py), [integration checks](../scripts/mission-smoke.mjs) |
+| 10 | Paired policy runs, task inspection, guided replay and modeled failures | [workspace](../apps/mission/src/Lab.tsx), [simulation](../core/src/experiment.cpp), [frozen checks](../scripts/experiment-checks.mjs) |
 
 ## Approved roadmap
 
-- Phase 10 (next) — Interactive Experiments, Scheduling Comparison, Task Inspection and Simulated Fault Injection.
-- Phase 11 — Production readiness and deployment.
+- Phase 10 (implemented locally) — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
+- Phase 11 (next) — Production readiness and Vercel deployment.
 - Phase 12 — Advanced engineering research.
 - Phase 13 — Technical publication and open-source release.
 
@@ -206,9 +209,10 @@ After the WASM build follow the [local setup](mission-control.md#local-setup).
 Regenerate the display bundle when either input changes. Production preview and
 development both passed the Chrome application checks on Apple Silicon, including
 backward replay, generation replacement and both complete 1,000-task runs.
-The local checks passed 74 CTest cases each in Debug, Release and UBSan,
-23 Python tests and 20 Node runtime tests. Frozen native, WASM, worker and
-Chrome comparisons passed. The tracked synthetic fixture is for offline setup.
+The Phase 10 [verification commands](interactive-experiments.md#verification)
+add workload, decision, recovery and UI regressions. Local checks cover 76 CTest
+cases each in Debug, Release and UBSan, 23 Python tests, 23 worker tests and
+three frontend tests. The tracked synthetic fixture is for offline setup.
 Use only the original pair to reproduce the reported scientific results.
 
 Scaling studies and release review remain future work. Keep the frozen inputs,

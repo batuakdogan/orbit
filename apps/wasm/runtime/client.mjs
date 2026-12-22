@@ -2,7 +2,7 @@ import { check, OrbitError, validate, version } from "./protocol.mjs";
 export { OrbitError };
 
 /** @typedef {string | ArrayBuffer} DocumentInput Original JSON or transferred UTF-8 bytes. */
-/** @typedef {{policy:"ecf"|"egd", audit?:boolean, feed?:boolean} &
+/** @typedef {{policy:"ecf"|"egd", audit?:boolean, feed?:boolean, faults?:string} &
  * ({scenario:DocumentInput} | {trace:DocumentInput, config:DocumentInput, workload?:DocumentInput|null})} Input */
 
 function browserWorker() {
@@ -121,7 +121,7 @@ export class OrbitEngine {
       if (this.#closing) throw destroyed();
       if (this.state === "Error") throw terminated();
       check(this.#pending.size < 32, "Busy", "Too many outstanding requests");
-      if (["getSnapshot", "getReport", "loadExperiment"].includes(op)) {
+      if (["getSnapshot", "getStudy", "getComparison", "getReport", "loadExperiment"].includes(op)) {
         check(!Array.from(this.#pending.values()).some(item => item.op === op),
           "Busy", "A request of this type is already outstanding");
       }
@@ -159,6 +159,8 @@ export class OrbitEngine {
   getTask(id) { return this.#request("getTask", { id }); }
   getActiveTransfers() { return this.#request("getActiveTransfers"); }
   getEvents(after = 0, limit = 128) { return this.#request("getEvents", { after, limit }); }
+  getStudy() { return this.#request("getStudy"); }
+  getComparison() { return this.#request("getComparison"); }
   getReport() { return this.#request("getReport"); }
   reset() { return this.#request("reset"); }
 

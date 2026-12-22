@@ -21,7 +21,11 @@ import surface from "./surface.glsl?raw";
 import { bundle, trackHalfSpan, pathBucket } from "./model";
 import type { Data, Layers, Snapshot } from "./model";
 
+import type { Fault } from "./research";
 export interface SceneState {
+    faults: Fault[];
+    replacement?: string;
+    center?: string[];
     snap: Snapshot;
     selected: string;
     tracked: boolean;
@@ -366,6 +370,19 @@ export class Earth {
                 new HeadingPitchRange(0, -Math.PI / 2, 4.5e6),
             );
         } else if (old?.tracked && !state.tracked) scene.camera.lookAtTransform(Matrix4.IDENTITY);
+        if (state.center && state.center !== old?.center) {
+            this.homeView = false;
+            const sum = state.center.reduce(
+                (v, id) => Cartesian3.add(v, this.target(id), v),
+                new Cartesian3(),
+            );
+            const p = Ellipsoid.WGS84.cartesianToCartographic(sum);
+            scene.camera.cancelFlight();
+            scene.camera.flyTo({
+                destination: Cartesian3.fromRadians(p.longitude, p.latitude, 13e6),
+                duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 0.6,
+            });
+        } else if (old?.center && !state.center) this.home();
         const bucket = Math.floor(t / pathBucket);
         const active =
             state.selected || (state.layers.transfers ? state.snap.transfers[0]?.source : undefined);
@@ -427,9 +444,10 @@ export class Earth {
             const a = points.find((p) => p.id === from),
                 b = points.find((p) => p.id === to);
             if (!a || !b) return;
-            const flow = kind !== "contact";
+            const flow = kind !== "contact" && kind !== "blocked";
             c.save();
             c.strokeStyle = flow ? (kind === "downlink" ? "#ffca73" : cyan) : "rgba(231,237,241,.8)";
+            if (kind === "blocked") c.strokeStyle = "#ed9275";
             c.lineWidth = flow ? 2 : 1;
             c.lineJoin = "round";
             if (!flow) c.setLineDash([4, 4]);
@@ -460,7 +478,19 @@ export class Earth {
             }
             c.restore();
         };
-        if (layers.contacts) for (const x of snap.contacts) link(x.first, x.second, "contact");
+        const faults = snap.active_faults?.map((i) => this.state!.faults[i - 1]) ?? [];
+        if (layers.contacts || faults.length)
+            for (const x of snap.contacts) {
+                const changed =
+                    x.disrupted ||
+                    faults.some(
+                        (f) =>
+                            f.kind === "bandwidth" &&
+                            [f.from, f.to].includes(x.first) &&
+                            [f.from, f.to].includes(x.second),
+                    );
+                if (changed || layers.contacts) link(x.first, x.second, changed ? "blocked" : "contact");
+            }
         if (layers.transfers) for (const x of snap.transfers) link(x.source, x.destination, x.type);
         const source = layers.transfers ? snap.transfers[0]?.source : undefined;
         const priority = (p: Point) =>
@@ -485,9 +515,16 @@ export class Earth {
         let count = 0;
         for (const { x, y, id, name } of points) {
             const site = id === station,
-                hot = id === selected || id === this.hover;
+                hot =
+                    id === this.state.replacement ||
+                    id === selected ||
+                    id === this.hover ||
+                    this.state?.center?.includes(id);
             const active = hot || (!selected && id === source);
-            const color = active ? cyan : white;
+            const down = faults.some(
+                (f) => f.from === id && (f.kind === "satellite" || f.kind === "cpu"),
+            );
+            const color = down ? "#ff976f" : this.state?.center?.includes(id) || active ? cyan : white;
             c.lineWidth = 1.4;
             c.strokeStyle = "#05090e";
             c.fillStyle = color;
@@ -534,7 +571,7 @@ export class Earth {
                 const near = dx > 0 ? left : left + width;
                 const baseline = top + 17.5;
                 c.lineWidth = 0.85;
-                c.strokeStyle = active ? cyan : "rgba(229,239,248,.77)";
+                c.strokeStyle = down ? color : active ? cyan : "rgba(229,239,248,.77)";
                 c.beginPath();
                 c.moveTo(x + dx * (hot ? 7 : 4), y + Math.sign(dy) * (hot ? 7 : 4));
                 c.lineTo(near, baseline);

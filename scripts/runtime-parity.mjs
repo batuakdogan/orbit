@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import createOrbit from "../build/wasm/orbit.mjs";
 import { Experiment } from "../apps/wasm/runtime/experiment.mjs";
 import { checked, native, policies, read, scenarios } from "./wasm-checks.mjs";
@@ -103,6 +103,19 @@ try {
     await check([path], { scenario: read(path) });
   }
   await orbital("tests/fixtures/contacts.json", "tests/fixtures/config.json", false);
+  const faults = JSON.stringify([{ kind: "satellite", from: "11", to: "G",
+    start_us: 1000000, end_us: 4000000, rate: 0 }]);
+  const path = temp + "/faults.json";
+  writeFileSync(path, faults);
+  for (const policy of policies) {
+    const files = ["tests/fixtures/contacts.json", "tests/fixtures/config.json", temp + "/workload.json"];
+    const ref = checked(native("orbit-reference", policy, "audit", ...files, path)).result;
+    const { horizon_us } = await worker.loadExperiment({ trace: read(files[0]), config: read(files[1]),
+      workload: read(files[2]), faults, policy, audit: true, feed: true });
+    await worker.advanceUntil(horizon_us);
+    assert.deepEqual(await worker.getReport(), ref);
+    assert.match(ref.journal, /fault\.1\.11\.G\.begin/);
+  }
   if (process.argv[2] === "--frozen")
     await orbital("traces/demo-24h.json", "experiments/baseline.json", true);
 } finally {

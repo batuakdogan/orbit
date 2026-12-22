@@ -84,23 +84,26 @@ Json metrics(const Session& session, Observation at) {
     for (const auto& r : state.tasks) {
         ++counts[r.state];
         const auto& spec = *specs.at(r.id);
+        for (const auto& [node, spent] : r.cancelled_cpu_us)
+            add(busy[node], spent);
         const auto executor = r.decision.executor;
         const bool away = executor != spec.source;
         offloaded += away && r.state != State::submitted;
-        if (r.compute_start) {
+        if (const auto start = r.compute_start) {
+            const auto ready = r.input_ready;
+            if (!ready)
+                throw std::logic_error("computation without input");
             if (away)
                 ++remote;
             else
                 ++local;
-            if (!r.input_ready)
-                throw std::logic_error("computation without input");
-            waiting.push_back((*r.compute_start - *r.input_ready).us());
-            add(busy[executor], (r.compute_finish.value_or(state.now) - *r.compute_start).us());
+            waiting.push_back((*start - *ready).us());
+            add(busy[executor], (r.compute_finish.value_or(state.now) - *start).us());
         }
         computed += r.compute_finish.has_value();
-        if (r.delivery) {
-            latency.push_back((*r.delivery - spec.submission).us());
-            on_time += *r.delivery <= spec.deadline;
+        if (const auto accepted = r.delivery) {
+            latency.push_back((*accepted - spec.submission).us());
+            on_time += *accepted <= spec.deadline;
         }
         add(pair_bytes, r.inter_satellite_bytes);
         add(ground_bytes, r.downlink_bytes);
@@ -147,6 +150,7 @@ Json paired(const Session& ecf, const Session& egd) {
     if (!ecf.finished() || !egd.finished() || ecf.policy() != Policy::ecf ||
         egd.policy() != Policy::egd || ecf.scenario().tasks != egd.scenario().tasks ||
         ecf.scenario().plan != egd.scenario().plan ||
+        ecf.scenario().faults != egd.scenario().faults ||
         ecf.scenario().outages != egd.scenario().outages)
         throw std::invalid_argument("paired metrics require completed ECF and EGD runs with "
                                     "identical tasks, plans and outages");

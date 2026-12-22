@@ -28,7 +28,7 @@ struct Active {
 
     Active(Scenario scenario, Policy policy, bool record, bool observe)
         : audit(record), feed(observe),
-          session(std::move(scenario), policy, audit || feed ? &stream : nullptr) {}
+          session(std::move(scenario), policy, audit || feed ? &stream : nullptr, feed) {}
 
     Json position() const {
         return {{"now_us", session.now().us()},
@@ -156,6 +156,8 @@ std::string inspect(const Active& active, std::string_view op, const std::string
         return error("UnknownOperation", "op", "unknown inspection operation");
 
     auto snapshot = active.position();
+    if (!scenario.faults.empty())
+        snapshot["active_faults"] = view.active_faults;
     snapshot.update(counts(scenario, view, science));
     for (const auto* field :
          {"policy", "submitted", "computed", "delivered", "on_time", "late", "undelivered"})
@@ -170,8 +172,99 @@ std::string inspect(const Active& active, std::string_view op, const std::string
     return success(snapshot);
 }
 
+Json stamp(Timestamp t) {
+    return t ? Json(t->us()) : Json(nullptr);
+}
+
+// Serialize one observed task at a time. Never build a DOM containing both
+// policies' candidate matrices in the WebAssembly heap.
+std::string study(const Session& session) {
+    auto view = session.inspect(Observation::cursor);
+    const auto& specs = session.scenario().tasks;
+    std::map<std::string, std::size_t> indices;
+    for (std::size_t i = 0; i < specs.size(); ++i)
+        indices.emplace(specs[i].id, i);
+    std::string body = R"({"tasks":[)";
+    bool first = true;
+    for (const auto& result : view.tasks) {
+        if (!first)
+            body += ',';
+        first = false;
+        const auto i = indices.at(result.id);
+        const auto& spec = specs[i];
+        const auto& audit = session.audit(i);
+        auto row = task_report(result);
+        if (result.decision.executor == Satellite::unassigned) {
+            row["predicted_input_ready_us"] = nullptr;
+            row["predicted_compute_finish_us"] = nullptr;
+        }
+        row["executor"] = result.decision.executor == Satellite::unassigned
+                              ? Json(nullptr)
+                              : Json(name(result.decision.executor));
+        row.update(Json{{"source", name(spec.source)},
+                        {"destination", spec.destination},
+                        {"profile", spec.profile},
+                        {"submission_us", spec.submission.us()},
+                        {"deadline_us", spec.deadline.us()},
+                        {"work_units", spec.work_units},
+                        {"input_bytes", spec.input_bytes},
+                        {"output_bytes", spec.output_bytes},
+                        {"downlink_bytes", result.downlink_bytes},
+                        {"retransmitted_bytes", result.retransmitted_bytes},
+                        {"assignments", result.assignments}});
+        row["history"] = Json::array();
+        for (const auto& m : audit.history)
+            row["history"].push_back(
+                {{"at", m.at.us()},
+                 {"action", m.action},
+                 {"executor",
+                  m.executor == Satellite::unassigned ? Json(nullptr) : Json(name(m.executor))},
+                 {"attempt", m.attempt},
+                 {"fault", m.fault}});
+        row["decisions"] = Json::array();
+        for (const auto& d : audit.decisions) {
+            Json alternatives = Json::array();
+            for (const auto& p : d.candidates)
+                alternatives.push_back({{"node", name(p.node)},
+                                        {"cpu", p.cpu.us()},
+                                        {"input", stamp(p.input)},
+                                        {"start", stamp(p.start)},
+                                        {"finish", stamp(p.finish)},
+                                        {"ground", stamp(p.ground)},
+                                        {"delivery", stamp(p.delivery)},
+                                        {"reason", p.reason}});
+            row["decisions"].push_back({{"at", d.at.us()},
+                                        {"executor", name(d.executor)},
+                                        {"candidates", std::move(alternatives)}});
+        }
+        body += row.dump();
+    }
+    return body + R"(],"metrics":)" + metrics(session, Observation::cursor).dump() + "}";
+}
+
+std::string compare(const Scenario& scenario) {
+    Session a(scenario, Policy::ecf, nullptr, true), b(scenario, Policy::egd, nullptr, true);
+    a.finish();
+    b.finish();
+    auto body = R"({"ok":true,"result":{"ecf":)" + study(a);
+    body += R"(,"egd":)" + study(b);
+    body += R"(,"matched":)" + paired(a, b).dump();
+    if (!scenario.faults.empty()) {
+        auto nominal = scenario;
+        nominal.faults.clear();
+        Json reference;
+        for (const auto policy : {Policy::ecf, Policy::egd}) {
+            Session session(nominal, policy);
+            session.finish();
+            reference[std::string{name(policy)}] = metrics(session);
+        }
+        body += R"(,"nominal":)" + reference.dump();
+    }
+    return body + "}}";
+}
+
 struct Documents {
-    std::string input, config, workload, policy;
+    std::string input, config, workload, policy, faults;
     bool audit{};
 };
 
@@ -192,8 +285,9 @@ class Interactive {
 
   private:
     std::string prepare_session(const Documents& docs, bool feed) {
-        const auto& [input, config, workload, policy, audit] = docs;
+        const auto& [input, config, workload, policy, faults, audit] = docs;
         Request request{input, {}, {}, policy, audit};
+        request.faults = faults;
         if (!config.empty())
             request.configuration = config;
         if (!workload.empty())
@@ -246,6 +340,12 @@ class Interactive {
             const auto& session = active_->session;
             if (op == "reset")
                 return replace(session.scenario(), session.policy(), active_->audit, active_->feed);
+            if (op == "getStudy" && active_->feed)
+                return R"({"ok":true,"result":)" + study(session) + "}";
+            if (op == "getComparison")
+                return compare(session.scenario());
+            if (op == "getWorkload")
+                return success(workload_json(session.scenario(), std::stoull(id)));
             if (op == "getReport") {
                 if (!session.finished())
                     return error("InvalidRuntimeState", "report", "finish the experiment first");
@@ -287,6 +387,7 @@ EMSCRIPTEN_BINDINGS(orbit_interactive) {
         .field("config", &Documents::config)
         .field("workload", &Documents::workload)
         .field("policy", &Documents::policy)
+        .field("faults", &Documents::faults)
         .field("audit", &Documents::audit);
     emscripten::value_object<Advance>("Advance")
         .field("until", &Advance::until)

@@ -82,7 +82,7 @@ export function Timeline({
         for (const e of log) {
             if (chosen && chosen !== e.from && chosen !== e.to) continue;
             if (e.type === "compute.start") start.set(e.task, e.at_us);
-            if (e.type === "compute.finish") {
+            if (e.type === "compute.finish" || e.type === "invalidated") {
                 const at = start.get(e.task);
                 if (at !== undefined) bar(2, at, e.at_us, "#889aaa");
                 start.delete(e.task);
@@ -92,7 +92,46 @@ export function Timeline({
             }
         }
         for (const a of start.values()) bar(2, a, current, "#72d5f5");
-    }, [data, log, history, selected, width, height, current, end]);
+        for (const f of frame.faults)
+            bar(
+                f.kind === "cpu" ? 2 : f.kind === "satellite" ? 2 : f.to === data.m.station.id ? 1 : 0,
+                f.start_us,
+                f.end_us ?? end,
+                "#f18d72",
+                3,
+            );
+        if (frame.follow) {
+            const task = frame.follow;
+            for (const m of task.history) {
+                if (m.action === "Input started") {
+                    const w = data.trace.inter_satellite.find(
+                        (w) =>
+                            w.pair.includes(+task.source) &&
+                            w.pair.includes(Number(m.executor)) &&
+                            w.start_us <= m.at &&
+                            m.at < w.end_us,
+                    );
+                    if (w) bar(0, w.start_us, w.end_us, "#72d5f5", 7);
+                }
+                if (m.action === "Downlink started") {
+                    const w = data.passes.find(
+                        (w) =>
+                            w.catalog_id === Number(m.executor) && w.start_us <= m.at && m.at < w.end_us,
+                    );
+                    if (w) bar(1, w.start_us, w.end_us, "#ffca73", 7);
+                }
+                bar(
+                    m.action.startsWith("Input") ? 0 : /Downlink|Ground/.test(m.action) ? 1 : 2,
+                    m.at,
+                    m.at,
+                    "#ffffff",
+                    11,
+                );
+            }
+            if (task.compute_start_us !== null)
+                bar(2, task.compute_start_us, task.compute_finish_us ?? current, "#72d5f5", 7);
+        }
+    }, [frame, data, log, history, selected, width, height, current, end]);
     const readTime = (e: PointerEvent<HTMLDivElement>) => {
         const r = e.currentTarget.getBoundingClientRect();
         return Math.max(0, Math.min(end, Math.round(((e.clientX - r.left) / r.width) * end)));
@@ -183,7 +222,7 @@ export function Timeline({
                     onPointerMove={(e) => setHover(readTime(e))}
                     onPointerLeave={() => setHover(undefined)}
                     onPointerDown={(e) => {
-                        if (e.button === 0) command("seek", readTime(e));
+                        if (!busy && e.button === 0) command("seek", readTime(e));
                     }}
                     onKeyDown={(e) => {
                         const delta = (e.shiftKey ? 3600 : 60) * 1e6;
@@ -193,7 +232,7 @@ export function Timeline({
                             End: end,
                             Home: 0,
                         };
-                        if (e.key in target) {
+                        if (!busy && e.key in target) {
                             e.stopPropagation();
                             e.preventDefault();
                             command("seek", target[e.key]);

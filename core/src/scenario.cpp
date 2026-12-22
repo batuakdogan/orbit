@@ -67,6 +67,27 @@ void validate(const Scenario& scenario) {
         check_interval(outage, ends);
     }
 
+    require(scenario.faults.size() <= 16, "at most 16 injected faults");
+    std::map<std::pair<FaultKind, Link>, Time> previous;
+    for (const auto& f : scenario.faults) {
+        valid_link(f.target);
+        const auto key = std::pair{f.kind, f.target};
+        require(f.start < plan.horizon &&
+                    (!f.end || (*f.end > f.start && *f.end <= plan.horizon)) &&
+                    (!previous.contains(key) || previous.at(key) < f.start),
+                "invalid or overlapping fault interval");
+        previous[key] = f.end.value_or(plan.horizon);
+        if (f.kind == FaultKind::cpu || f.kind == FaultKind::satellite)
+            require(!f.target.second, "expected satellite");
+        if (f.kind == FaultKind::bandwidth) {
+            require(f.rate > 0, "expected positive cap");
+            for (const auto& c : plan.contacts)
+                if (c.window.link == f.target)
+                    require(f.rate < c.bitrate_bps, "cap must reduce nominal rate");
+        } else
+            require(!f.rate, "unexpected cap");
+    }
+
     require(!scenario.tasks.empty(), "expected at least one task");
     std::int64_t largest_input = 0, largest_output = 0;
     std::set<std::string> ids;

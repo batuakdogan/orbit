@@ -28,12 +28,6 @@ sim::Duration rounded_duration(Quantity quantity, std::int64_t rate) {
     return sim::Duration::from_us(numerator / rate + (numerator % rate != 0));
 }
 
-Decision candidate(const Snapshot& view, Satellite node, Time ready, const Task& task) {
-    const auto start = std::max(ready, view.cpu.at(node));
-    const auto finish = start + computation(view.plan, node, task);
-    return {node, ready, finish, predict_arrival(view, downlink(node), finish, task.output_bytes)};
-}
-
 bool earlier(const Decision& left, const Decision& right, Policy policy) {
     if (policy == Policy::egd && left.delivery != right.delivery) {
         return left.delivery && (!right.delivery || *left.delivery < *right.delivery);
@@ -58,6 +52,12 @@ std::int64_t distance(const Contact& contact, Time start) {
     return left.meters + product / span + (product % span > 0);
 }
 
+sim::Duration duration_at_rate(const Contact& contact, Time start, std::int64_t bytes,
+                               std::int64_t rate) {
+    return rounded_duration({bytes, byte_scale}, rate) +
+           rounded_duration({distance(contact, start), micros}, light_speed_mps);
+}
+
 auto first_unclosed(const std::vector<Contact>& list, Time when) {
     return std::ranges::upper_bound(list, when, {}, [](const Contact& c) { return c.window.end; });
 }
@@ -68,8 +68,7 @@ sim::Duration computation(const Plan& plan, Satellite node, const Task& task) {
 }
 
 sim::Duration transfer_duration(const Contact& contact, Time start, std::int64_t bytes) {
-    return rounded_duration({bytes, byte_scale}, contact.bitrate_bps) +
-           rounded_duration({distance(contact, start), micros}, light_speed_mps);
+    return duration_at_rate(contact, start, bytes, contact.bitrate_bps);
 }
 
 std::int64_t serialized_bytes(const Slot& slot, Time stop, std::int64_t bytes) {
@@ -147,6 +146,13 @@ std::vector<Satellite> ContactIndex::neighbors(Satellite node, Time when) const 
     return result;
 }
 
+void ContactIndex::cap(Link link, std::int64_t rate) {
+    if (rate)
+        caps_[link] = rate;
+    else
+        caps_.erase(link);
+}
+
 std::optional<Slot> ContactIndex::next_slot(Link link, Time ready, std::int64_t bytes) const {
     if (bytes <= 0)
         throw std::invalid_argument("expected positive payload bytes");
@@ -156,9 +162,11 @@ std::optional<Slot> ContactIndex::next_slot(Link link, Time ready, std::int64_t 
     const auto& list = it->second;
     for (auto c = first_unclosed(list, ready); c != list.end(); ++c) {
         const auto start = std::max(ready, c->window.start);
-        const auto duration = transfer_duration(*c, start, bytes);
+        const auto rate =
+            caps_.contains(link) ? std::min(caps_.at(link), c->bitrate_bps) : c->bitrate_bps;
+        const auto duration = duration_at_rate(*c, start, bytes, rate);
         if (duration <= c->window.end - start)
-            return Slot{start, start + duration, c->bitrate_bps};
+            return Slot{start, start + duration, rate};
     }
     return std::nullopt;
 }
@@ -176,18 +184,37 @@ Timestamp predict_arrival(const Snapshot& view, Link link, Time ready, std::int6
     return std::nullopt;
 }
 
-Decision choose(const Snapshot& view, const Task& task, Policy policy) {
-    auto best = candidate(view, task.source, view.now, task);
+std::optional<Decision> choose(const Snapshot& view, const Task& task, Policy policy,
+                               std::vector<Projection>* audit) {
+    std::optional<Decision> best;
     for (const auto& [node, release] : view.cpu) {
-        if (node == task.source)
-            continue;
-        const auto input =
-            predict_arrival(view, pair_link(task.source, node), view.now, task.input_bytes);
-        if (!input)
-            continue;
-        const auto remote = candidate(view, node, *input, task);
-        if (earlier(remote, best, policy))
-            best = remote;
+        Projection p{node, release, {}, {}, {}, {}, {}, {}};
+        const auto input = node == task.source ? Timestamp{view.now}
+                                               : predict_arrival(view, pair_link(task.source, node),
+                                                                 view.now, task.input_bytes);
+        p.input = input;
+        if (view.unavailable.contains(node))
+            p.reason = "Processor unavailable";
+        else if (!input)
+            p.reason = "No feasible input";
+        else {
+            p.start = std::max(*input, release);
+            p.finish = *p.start + computation(view.plan, node, task);
+            const auto link = downlink(node);
+            if (const auto free = view.links.at(link)) {
+                const auto slot =
+                    view.index.next_slot(link, std::max(*free, *p.finish), task.output_bytes);
+                if (slot && slot->arrival <= view.plan.horizon) {
+                    p.ground = slot->start;
+                    p.delivery = slot->arrival;
+                }
+            }
+            const Decision option{node, *input, *p.finish, p.delivery};
+            if (!best || earlier(option, *best, policy))
+                best = option;
+        }
+        if (audit)
+            audit->push_back(std::move(p));
     }
     return best;
 }

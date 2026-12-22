@@ -60,6 +60,14 @@ struct Job {
     const Task& spec;
     Result result;
     unsigned attempts{};
+    bool input_started{}, down_started{};
+    Audit audit;
+    bool observe{};
+    void note(Time now, std::string action, unsigned fault = 0) {
+        if (observe)
+            audit.history.push_back(
+                {now, std::move(action), result.decision.executor, result.assignments, fault});
+    }
 
     template <State expected> void transition(State next) {
         if (result.state != expected) {
@@ -80,6 +88,8 @@ struct Job {
 struct Processor {
     std::deque<Job*> queue;
     Timestamp busy_until;
+    Engine::Handle completion;
+    unsigned unavailable{}, offline{}, source_outage{};
 };
 
 // The (task, link, attempt) tuple identifies a transfer. Only active attempts own a slot.
@@ -89,6 +99,7 @@ struct Transfer {
     unsigned attempt;
     Slot slot;
     Engine::Handle completion;
+    bool repeat{};
 
     std::string event(const std::string& action) const {
         return job.event((link.second ? "input." : "downlink.") + action + "." +
@@ -137,6 +148,8 @@ struct Resources {
             }
         }
         for (const auto& [node, cpu] : processors) {
+            if (cpu.unavailable)
+                view.unavailable.insert(node);
             auto& free = view.cpu[node];
             free = cpu.busy_until.value_or(now);
             const auto output = downlink(node);
@@ -170,6 +183,7 @@ class Experiment {
         engine_.schedule_at(job.spec.submission, Phase::submission, job.event("submit"),
                             [this, &job](Engine&) {
                                 job.transition<State::pending>(State::submitted);
+                                job.note(engine_.now(), "Submitted");
                                 submissions_.push_back(&job);
                                 wake();
                             });
@@ -197,7 +211,12 @@ class Experiment {
                     if (channel.active) {
                         engine_.schedule_at(engine_.now(), Phase::disruption,
                                             channel.active->event("interrupt"),
-                                            [this, link](Engine&) { interrupt(link); });
+                                            [this, link](Engine&) {
+                                                // An overlapping injected disruption can already
+                                                // have cancelled this transfer at the same tick.
+                                                if (resources_.channels.at(link).active)
+                                                    interrupt(link);
+                                            });
                     }
                 });
             engine_.schedule_at(outage.end, Phase::recovery, label(link) + ".recover",
@@ -206,6 +225,16 @@ class Experiment {
                                     wake();
                                 });
         }
+    }
+
+    void schedule(const Fault& f, unsigned id) {
+        const auto label = "fault." + std::to_string(id) + "." + name(f.target.first) + "." +
+                           (f.target.second ? name(*f.target.second) : plan_.station);
+        engine_.schedule_at(f.start, Phase::disruption, label + ".begin",
+                            [this, f, id](Engine&) { change(f, id, true); });
+        if (f.end)
+            engine_.schedule_at(*f.end, Phase::recovery, label + ".restore",
+                                [this, f, id](Engine&) { change(f, id, false); });
     }
 
     void observe(const Job& job) {
@@ -217,6 +246,7 @@ class Experiment {
     }
 
     void inspect(Inspection& state) const {
+        state.active_faults = active_faults_;
         for (const auto& [node, cpu] : resources_.processors) {
             auto& queue = state.processors[node];
             for (const auto* job : cpu.queue)
@@ -239,6 +269,95 @@ class Experiment {
     }
 
   private:
+    // Emit journal markers at the same phase as the mutation. The invalidated
+    // callbacks are cancelled immediately, before any resource can be reused.
+    void marker(const Job& job, const std::string& kind) {
+        engine_.schedule_at(engine_.now(), Phase::disruption, job.event(kind), [](Engine&) {});
+    }
+    void change(const Fault& f, unsigned id, bool begin) {
+        if (f.kind == FaultKind::satellite)
+            resources_.processors.at(f.target.first).source_outage = begin ? id : 0;
+        if (begin)
+            active_faults_.push_back(id);
+        else
+            std::erase(active_faults_, id);
+        const auto node = f.target.first;
+        const bool offline = f.kind == FaultKind::satellite;
+        if (f.kind != FaultKind::cpu) {
+            for (auto& [link, ch] : resources_.channels) {
+                if (offline ? link.first != node && link.second != node : link != f.target)
+                    continue;
+                if (f.kind == FaultKind::bandwidth)
+                    index_.cap(link, begin ? f.rate : 0);
+                else if (begin)
+                    ++ch.disruptions;
+                else
+                    --ch.disruptions;
+                if (begin) {
+                    for (auto* job : ch.queue)
+                        job->note(engine_.now(), "Link affected", id);
+                    if (ch.active) {
+                        const auto kind = link.second ? "input.interrupt." : "downlink.interrupt.";
+                        marker(ch.active->job, kind + std::to_string(ch.active->attempt));
+                        interrupt(link, id);
+                    }
+                }
+            }
+        }
+        if (offline || f.kind == FaultKind::cpu) {
+            auto& cpu = resources_.processors.at(node);
+            if (begin) {
+                ++cpu.unavailable;
+                if (offline)
+                    ++cpu.offline;
+                // A CPU-only outage leaves radios and committed input transfers
+                // intact. Invalidate running work, hold queued inputs in FIFO.
+                if (!offline)
+                    for (auto* job : cpu.queue)
+                        if (!job->result.compute_start)
+                            job->note(engine_.now(), "Processor held", id);
+                while (!cpu.queue.empty() && (offline || cpu.busy_until)) {
+                    auto& job = *cpu.queue.front();
+                    auto& r = job.result;
+                    if (cpu.busy_until) {
+                        const auto start = r.compute_start;
+                        if (!start || !engine_.cancel(cpu.completion))
+                            throw std::logic_error("stale CPU owner");
+                        r.cancelled_cpu_us[node] += (engine_.now() - *start).us();
+                        cpu.busy_until.reset();
+                        r.compute_start.reset();
+                    }
+                    if (r.state == State::waiting_input)
+                        std::erase(resources_.channels.at(pair_link(job.spec.source, node)).queue,
+                                   &job);
+                    cpu.queue.pop_front();
+                    job.note(engine_.now(), "Assignment invalidated", id);
+                    marker(job, "invalidated");
+                    r.input_ready.reset();
+                    job.attempts = 0;
+                    if (r.assignments >= max_attempts) {
+                        r.state = State::failed;
+                        job.note(engine_.now(), "Attempt limit reached", id);
+                        marker(job, "exhausted");
+                    } else {
+                        r.state = State::submitted;
+                        r.decision = {};
+                        submissions_.push_back(&job);
+                    }
+                }
+            } else {
+                --cpu.unavailable;
+                if (offline)
+                    --cpu.offline;
+            }
+        }
+        if (!begin) {
+            submissions_.insert(submissions_.end(), waiting_.begin(), waiting_.end());
+            waiting_.clear();
+        }
+        wake();
+    }
+
     // Coalesce all earlier phases at this tick. Admission commits one choice before the
     // next snapshot. Then each idle resource can start at most its FIFO head.
     void wake() {
@@ -250,23 +369,40 @@ class Experiment {
     }
 
     void dispatch() {
-        if (!submissions_.empty()) {
+        while (!submissions_.empty()) {
             auto& job = *submissions_.front();
             submissions_.pop_front();
+            if (resources_.processors.at(job.spec.source).offline) {
+                job.note(engine_.now(), "Waiting for source",
+                         resources_.processors.at(job.spec.source).source_outage);
+                waiting_.push_back(&job);
+                continue;
+            }
+            Placement record{engine_.now(), Satellite::unassigned, {}};
             const auto decision =
-                choose(resources_.snapshot(plan_, index_, engine_.now()), job.spec, policy_);
+                choose(resources_.snapshot(plan_, index_, engine_.now()), job.spec, policy_,
+                       job.observe ? &record.candidates : nullptr);
+            if (!decision) {
+                job.note(engine_.now(), "Waiting for eligible executor");
+                waiting_.push_back(&job);
+                continue;
+            }
+            record.executor = decision->executor;
             const auto action =
-                "assign." + std::string{name(policy_)} + "." + std::string{name(decision.executor)};
-            engine_.schedule_at(engine_.now(), Phase::scheduling, job.event(action),
-                                [this, &job, decision](Engine&) {
-                                    assign(job, decision);
-                                    dispatch();
-                                });
+                "assign." + std::string{name(policy_)} + "." + name(decision->executor);
+            engine_.schedule_at(
+                engine_.now(), Phase::scheduling, job.event(action),
+                [this, &job, decision, record = std::move(record)](Engine&) mutable {
+                    if (job.observe)
+                        job.audit.decisions.push_back(std::move(record));
+                    assign(job, *decision);
+                    dispatch();
+                });
             return;
         }
         scheduled_ = false;
         for (auto& [node, cpu] : resources_.processors) {
-            if (!cpu.busy_until && !cpu.queue.empty() &&
+            if (!cpu.unavailable && !cpu.busy_until && !cpu.queue.empty() &&
                 cpu.queue.front()->result.state == State::ready) {
                 auto& job = *cpu.queue.front();
                 engine_.schedule_at(engine_.now(), Phase::scheduling, job.event("compute.start"),
@@ -290,6 +426,8 @@ class Experiment {
     void assign(Job& job, const Decision& decision) {
         job.transition<State::submitted>(State::assigned);
         job.result.decision = decision;
+        ++job.result.assignments;
+        job.note(engine_.now(), job.result.assignments > 1 ? "Replacement assigned" : "Assigned");
         resources_.processors.at(decision.executor).queue.push_back(&job);
         if (decision.executor == job.spec.source) {
             job.result.input_ready = engine_.now();
@@ -309,18 +447,21 @@ class Experiment {
         job.transition<State::ready>(State::computing);
         job.result.compute_start = engine_.now();
         ++job.result.computations;
+        job.note(engine_.now(), "Compute started");
         cpu.busy_until = engine_.now() + computation(plan_, node, job.spec);
-        engine_.schedule_at(*cpu.busy_until, Phase::completion, job.event("compute.finish"),
-                            [this, &job, node](Engine&) {
-                                auto& processor = resources_.processors.at(node);
-                                job.transition<State::computing>(State::computed);
-                                job.result.compute_finish = engine_.now();
-                                processor.queue.pop_front();
-                                processor.busy_until.reset();
-                                job.transition<State::computed>(State::waiting_downlink);
-                                resources_.channels.at(downlink(node)).queue.push_back(&job);
-                                wake();
-                            });
+        cpu.completion =
+            engine_.schedule_at(*cpu.busy_until, Phase::completion, job.event("compute.finish"),
+                                [this, &job, node](Engine&) {
+                                    auto& processor = resources_.processors.at(node);
+                                    job.transition<State::computing>(State::computed);
+                                    job.result.compute_finish = engine_.now();
+                                    job.note(engine_.now(), "Compute finished");
+                                    processor.queue.pop_front();
+                                    processor.busy_until.reset();
+                                    job.transition<State::computed>(State::waiting_downlink);
+                                    resources_.channels.at(downlink(node)).queue.push_back(&job);
+                                    wake();
+                                });
     }
 
     void start(Transfer transfer) {
@@ -334,6 +475,10 @@ class Experiment {
         } else {
             job.transition<State::waiting_downlink>(State::downlinking);
         }
+        job.note(engine_.now(), transfer.link.second ? "Input started" : "Downlink started");
+        auto& seen = transfer.link.second ? job.input_started : job.down_started;
+        transfer.repeat = seen;
+        seen = true;
         if (++job.attempts > 1) {
             ++job.result.retries;
         }
@@ -352,6 +497,9 @@ class Experiment {
             throw std::logic_error("stale transfer completion");
         }
         auto& result = job.result;
+        job.note(engine_.now(), link.second ? "Input received" : "Ground accepted");
+        if (active->repeat)
+            result.retransmitted_bytes += job.payload(link);
         if (link.second) {
             job.transition<State::transferring_input>(State::ready);
             result.input_ready = engine_.now();
@@ -373,7 +521,7 @@ class Experiment {
         wake();
     }
 
-    void interrupt(Link link) {
+    void interrupt(Link link, unsigned fault = 0) {
         auto& channel = resources_.channels.at(link);
         if (!channel.active) {
             throw std::logic_error("no active transfer to interrupt");
@@ -384,6 +532,9 @@ class Experiment {
         }
         auto& job = active.job;
         const auto wasted = serialized_bytes(active.slot, engine_.now(), job.payload(link));
+        job.note(engine_.now(), link.second ? "Input interrupted" : "Downlink interrupted", fault);
+        if (active.repeat)
+            job.result.retransmitted_bytes += wasted;
         job.result.wasted_bytes += wasted;
         ++job.result.interruptions;
         const bool exhausted = active.attempt == max_attempts;
@@ -399,6 +550,9 @@ class Experiment {
             job.transition<State::downlinking>(exhausted ? State::failed : State::waiting_downlink);
         }
         if (exhausted) {
+            job.note(engine_.now(), "Transfer limit reached");
+            if (!active_faults_.empty())
+                marker(job, "exhausted");
             channel.queue.pop_front();
         }
         channel.active.reset();
@@ -408,7 +562,9 @@ class Experiment {
     Engine& engine_;
     const Plan& plan_;
     Policy policy_;
-    const ContactIndex index_;
+    ContactIndex index_;
+    std::vector<unsigned> active_faults_;
+    std::deque<Job*> waiting_;
     Resources resources_;
     std::deque<Job*> submissions_;
     bool scheduled_{};
@@ -425,14 +581,18 @@ struct Session::Impl {
     Time cursor;
     bool done{};
 
-    Impl(Scenario input, Policy selected, std::ostream* journal)
+    Impl(Scenario input, Policy selected, std::ostream* journal, bool observe)
         : scenario(std::move(input)), policy(selected),
           engine(journal ? Engine{*journal} : Engine{}), run(engine, scenario.plan, policy) {
         validate(scenario);
         jobs.reserve(scenario.tasks.size());
         run.contacts(scenario.outages);
+        unsigned id = 0;
+        for (const auto& f : scenario.faults)
+            run.schedule(f, ++id);
         for (const auto& task : scenario.tasks) {
-            run.submit(jobs.emplace_back(task));
+            jobs.emplace_back(task).observe = observe;
+            run.submit(jobs.back());
         }
         engine.schedule_at(scenario.plan.horizon, Phase::observation, "observe", [this](Engine&) {
             for (const auto& job : jobs)
@@ -443,8 +603,11 @@ struct Session::Impl {
     }
 };
 
-Session::Session(Scenario scenario, Policy policy, std::ostream* journal)
-    : impl_(std::make_unique<Impl>(std::move(scenario), policy, journal)) {}
+Session::Session(Scenario scenario, Policy policy, std::ostream* journal, bool observe)
+    : impl_(std::make_unique<Impl>(std::move(scenario), policy, journal, observe)) {}
+const Audit& Session::audit(std::size_t index) const {
+    return impl_->jobs.at(index).audit;
+}
 Session::~Session() = default;
 Time Session::now() const {
     return impl_->engine.now();

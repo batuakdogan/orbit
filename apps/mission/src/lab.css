@@ -1,0 +1,442 @@
+.lab.sidebar {
+    width: min(365px, 42vw);
+    padding: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #101419;
+    z-index: 3;
+}
+.lab.wide {
+    position: absolute;
+    inset: 0 0 0 48px;
+    width: auto;
+    height: auto;
+    border: 0;
+    background: #0d1116;
+}
+.labhead {
+    border-bottom: 1px solid var(--edge);
+    background: var(--panel);
+    padding: 0 15px;
+}
+.lab.wide .labhead {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    position: relative;
+    padding: 0 54px 0 24px;
+}
+.lab.wide .heading .tool {
+    position: absolute;
+    right: 24px;
+}
+.lab.wide .tabs {
+    gap: 14px;
+}
+.lab .tabs {
+    display: flex;
+    justify-content: space-between;
+    gap: 2px;
+}
+.lab .tabs button {
+    padding: 9px 4px;
+    font-size: 13px;
+    color: var(--dim);
+    border-bottom: 2px solid transparent;
+}
+.lab .tabs button[aria-pressed="true"] {
+    border-color: var(--ice);
+    color: var(--ice);
+    background: transparent;
+}
+.labbody {
+    padding: 16px;
+    overflow: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+.lab.wide .labbody {
+    padding: 18px 28px 30px;
+    width: 100%;
+    max-width: 1340px;
+    margin: 0 auto;
+}
+.lab .labbody > p:first-child {
+    margin-top: 0;
+}
+.lab .action {
+    flex: none;
+}
+.lab label {
+    display: block;
+    color: var(--dim);
+    font-size: 12px;
+    margin-top: 12px;
+}
+.lab input,
+.lab select,
+.strip button {
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    padding: 6px 9px;
+    background: var(--surface);
+    min-height: 33px;
+    font-size: 13px;
+    color: var(--text);
+}
+.lab select,
+.lab input {
+    width: 100%;
+    font: 12px var(--mono);
+}
+.lab label > * {
+    margin-top: 5px;
+}
+.lab button.primary,
+.strip button[aria-pressed="true"] {
+    background: #133342;
+    color: var(--ice);
+    border: 1px solid #37758f;
+}
+.lab button:enabled:hover {
+    background: #243744;
+}
+.fields,
+.charts,
+.facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 14px;
+}
+.charts {
+    gap: 0 36px;
+}
+.strip,
+.filters,
+.overview,
+.legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.strip,
+.filters {
+    margin: 0 0 12px;
+}
+.strip button {
+    white-space: nowrap;
+}
+.strip small {
+    margin-right: auto;
+}
+.strip select,
+.filters > * {
+    width: auto;
+    max-width: 170px;
+    flex: 1;
+    min-width: 102px;
+}
+.overview {
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+.overview > div {
+    flex: 1;
+    min-width: 200px;
+}
+.overview h2 {
+    margin: 6px 0 0;
+    font-size: 18px;
+}
+.overview .action {
+    margin: 0;
+}
+.lab h3 {
+    font-size: 11.5px;
+    padding-top: 12px;
+    margin: 15px 0 10px;
+}
+.legend {
+    font: 12px var(--mono);
+    gap: 7px 22px;
+}
+.ecf {
+    --tone: #c4b4ed;
+}
+.egd {
+    --tone: var(--ice);
+}
+.legend span:before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    background: var(--tone);
+    display: inline-block;
+    margin-right: 7px;
+}
+.outcomes {
+    display: grid;
+    grid-template-columns: 32px 1fr 48px;
+    gap: 10px;
+    align-items: center;
+    margin: 9px 0;
+}
+.outcomes > div {
+    display: flex;
+    height: 14px;
+}
+.outcomes span:nth-child(1),
+.outcomeKey span:first-child:before {
+    background: var(--ok);
+}
+.outcomes span:nth-child(2),
+.outcomeKey span:nth-child(2):before {
+    background: var(--warn);
+}
+.outcomes span:nth-child(3),
+.outcomeKey span:last-child:before {
+    background: #748292;
+}
+.paired {
+    display: grid;
+    grid-template-columns: 95px 1fr 81px 81px;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 0;
+    font-size: 12px;
+}
+.paired > div > div {
+    height: 4px;
+    margin: 2px 0;
+    background: var(--tone);
+}
+.paired strong:first-of-type {
+    color: #c4b4ed;
+}
+.paired strong:last-child,
+.winner td,
+.lab td button {
+    color: var(--ice);
+}
+.cdf {
+    width: 100%;
+    height: 190px;
+    display: block;
+    fill: #b4bfca;
+    font: 11px var(--mono);
+}
+.facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px 0;
+    font-size: 13px;
+    color: var(--dim);
+}
+.facts strong {
+    color: var(--text);
+}
+.scroll {
+    overflow: auto;
+    scrollbar-width: thin;
+}
+.lab table {
+    width: 100%;
+    white-space: nowrap;
+    font: 12px var(--mono);
+    border-collapse: collapse;
+    text-align: right;
+}
+.lab th,
+.lab td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+}
+.lab th {
+    color: var(--dim);
+    background: #161c23;
+    font:
+        500 12px "IBM Plex Sans",
+        sans-serif;
+}
+.lab th:first-child,
+.lab td:first-child {
+    text-align: left;
+    text-transform: capitalize;
+}
+.lab tr:has(button) {
+    cursor: pointer;
+}
+.lab tr:has(button):hover,
+.winner {
+    background: #132730;
+}
+.lab .digest {
+    overflow-wrap: anywhere;
+    font: 11px var(--mono);
+}
+.lab .exports {
+    margin-top: 12px;
+}
+.milestone {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    text-align: left;
+    padding: 7px 2px;
+    gap: 10px;
+    font-size: 13px;
+    border-bottom: 1px solid var(--line);
+}
+.milestone strong {
+    color: var(--ice);
+}
+.milestone small {
+    margin-left: auto;
+}
+.beats {
+    display: flex;
+    gap: 5px;
+    margin: 16px 0;
+}
+.beats i {
+    flex: 1;
+    height: 3px;
+    background: var(--edge);
+}
+.beats .done {
+    background: var(--ice);
+}
+.lab .incident {
+    margin-top: 14px;
+    border-left: 2px solid var(--warn);
+    padding-left: 9px;
+}
+.incident .action,
+.incident p {
+    margin: 5px 0;
+}
+.lab [role="alert"] {
+    color: var(--bad);
+}
+@media (max-width: 980px) {
+    .charts {
+        grid-template-columns: 100%;
+    }
+    .lab.sidebar:not(.wide) {
+        width: 345px;
+    }
+}
+@media (max-width: 749px) {
+    .lab.sidebar {
+        position: absolute;
+        inset: 0;
+        grid-area: auto;
+        width: auto !important;
+        height: auto;
+        border: 0;
+    }
+    .lab.wide .labhead {
+        display: block;
+        padding: 0 14px;
+    }
+    .lab.wide .tabs {
+        gap: 2px;
+    }
+    .lab.wide .heading .tool {
+        right: 0;
+    }
+    .lab.wide .labbody {
+        padding: 12px;
+    }
+    .lab.replay {
+        top: auto;
+        height: 48% !important;
+        border-top: 1px solid var(--edge);
+    }
+    .lab .heading {
+        position: relative;
+        min-height: 36px;
+    }
+    .beats {
+        margin: 6px 0 10px;
+    }
+    .lab .tabs button {
+        font-size: 12px;
+    }
+    .paired {
+        grid-template-columns: 86px 1fr 68px 68px;
+    }
+    .paired strong {
+        font-size: 10px;
+    }
+    .facts {
+        grid-template-columns: 100%;
+    }
+    .cdf {
+        height: 158px;
+    }
+    .lab.replay .labbody {
+        padding: 8px 14px;
+    }
+    .lab.replay p {
+        margin: 7px 0;
+    }
+}
+@media (max-width: 749px) and (orientation: portrait) {
+    .lab.replay {
+        position: static;
+        grid-area: 3/1;
+        height: min(320px, 38dvh) !important;
+    }
+    .lab.sidebar:not(.replay) {
+        top: 44px;
+    }
+}
+.lab select {
+    appearance: auto;
+}
+.lab form > .strip {
+    position: sticky;
+    bottom: -16px;
+    padding: 10px 0 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--edge);
+    margin: 0;
+}
+.lab form h3 {
+    margin: 10px 0 0;
+    padding-top: 9px;
+}
+.lab form label {
+    margin-top: 8px;
+}
+.lab form p {
+    margin: 8px 0;
+}
+.lab form {
+    padding-bottom: 0;
+}
+.lab.wide .heading .tool {
+    top: 6px;
+}
+@media (max-width: 749px) {
+    .lab.wide .overview > div {
+        min-width: 100%;
+    }
+    .lab.wide .overview h2 {
+        font-size: 16px;
+    }
+    .lab .labbody form > .strip {
+        bottom: -12px;
+    }
+    .lab.wide .labhead .heading {
+        position: static;
+    }
+    .lab.wide .heading .tool {
+        top: 1px;
+        right: 16px;
+    }
+}

@@ -87,6 +87,7 @@ jobs:
       - name: Check stateful WASM and dedicated worker execution offline
         run: |
           node --test --test-timeout=10000 tests/runtime.test.mjs
+          node --experimental-strip-types --test tests/research.test.mjs
           node scripts/runtime-parity.mjs
       - name: Check browser parity with the runner's installed Chrome
         run: node scripts/browser-smoke.mjs

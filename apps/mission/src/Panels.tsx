@@ -8,7 +8,6 @@ import type { ControlProps } from "./Timeline";
 import { geodetic } from "./earth";
 
 export const panels = {
-    setup: "Experiment",
     sat: "Satellite catalog",
     layers: "Layers",
     settings: "Display settings",
@@ -76,8 +75,6 @@ export function Sidebar({
     data,
     layers,
     toggle,
-    command,
-    busy,
     selected,
 }: ControlProps & {
     panel: Panel;
@@ -87,7 +84,7 @@ export function Sidebar({
     toggle: (key: keyof Layers) => void;
 }) {
     const [search, setSearch] = useState("");
-    const { info, m } = data,
+    const { m } = data,
         { snap } = frame;
     const sats = m.satellites.filter((s) =>
         (s.name + " " + s.id).toLowerCase().includes(search.trim().toLowerCase()),
@@ -133,34 +130,6 @@ export function Sidebar({
                         );
                     })}
                     {!sats.length && <p>No matching spacecraft.</p>}
-                </>
-            ) : panel === "setup" ? (
-                <>
-                    <h3>Frozen experiment</h3>
-                    <Row label="Policy">
-                        <PolicyMenu
-                            policy={snap.policy}
-                            disabled={!!busy}
-                            set={(v) => command("policy", v)}
-                        />
-                    </Row>
-                    <p>
-                        {snap.policy === "egd" ? "Earliest Ground Delivery" : "Earliest Compute Finish"}.
-                        Switching policy restarts the same workload at zero.
-                    </p>
-                    <Row label="Spacecraft">{m.satellites.length}</Row>
-                    <Row label="Stations">1 · {m.station.id}</Row>
-                    <Row label="Start · UTC">{utc(data.epoch, 0).slice(0, 16).replace("T", " ")}</Row>
-                    <Row label="Duration">{elapsed(m.horizon_us)}</Row>
-                    <Row label="Dataset">{m.dataset_id}</Row>
-                    <h3>Synthetic workload</h3>
-                    <Row label="Tasks">{info.count}</Row>
-                    <Row label="Seed">{info.seed}</Row>
-                    <Row label="Pair rate">{info.communication.pair_bps / 1e6} Mbit/s</Row>
-                    <Row label="Ground rate">{info.communication.ground_bps / 1e6} Mbit/s</Row>
-                    <button className="action" disabled={!!busy} onClick={() => command("reset")}>
-                        Reset experiment
-                    </button>
                 </>
             ) : (
                 <>
@@ -280,6 +249,11 @@ export function Inspector({
         return { computed, sent };
     }, [log, selected]);
     const contacts = snap.contacts.filter((x) => x.first === selected || x.second === selected);
+    const faults = snap.active_faults
+        ?.map((i) => frame.faults[i - 1])
+        .filter(
+            (f) => f.from === selected || (["link", "bandwidth"].includes(f.kind) && f.to === selected),
+        );
     const flows = snap.transfers.filter((x) => x.source === selected || x.destination === selected);
     const passes = data.passes.filter(
         (w) => (site || String(w.catalog_id) === selected) && w.end_us > t,
@@ -287,6 +261,11 @@ export function Inspector({
     return (
         <aside className="inspector" aria-label="Object inspector">
             <Heading label={data.name(selected)} close={close} />
+            {faults?.map((f) => (
+                <p key={f.kind + f.start_us + f.from + f.to} className="caution">
+                    Simulated {f.kind} {f.rate ? f.rate / 1e6 + " Mbit/s" : "outage"}
+                </p>
+            ))}
             <small>
                 {site
                     ? "Synthetic ground station"
@@ -330,7 +309,11 @@ export function Inspector({
                         </Row>
                         <h3>Synthetic processor</h3>
                         <Row label="Execution">
-                            {cpu.active_task ? "Computing " + cpu.active_task : "Idle"}
+                            {faults?.some((f) => ["satellite", "cpu"].includes(f.kind))
+                                ? "Unavailable"
+                                : cpu.active_task
+                                  ? "Computing " + cpu.active_task
+                                  : "Idle"}
                         </Row>
                         <Row label="Queue">{cpu.queued}</Row>
                         <Row label="Utilization">
@@ -343,8 +326,13 @@ export function Inspector({
             )}
             <h3>Communication</h3>
             <Row label="Visible now">
-                {contacts.map((x) => data.name(x.first === selected ? x.second : x.first)).join(", ") ||
-                    "None"}
+                {contacts
+                    .map(
+                        (x) =>
+                            data.name(x.first === selected ? x.second : x.first) +
+                            (x.disrupted ? " (blocked)" : ""),
+                    )
+                    .join(", ") || "None"}
             </Row>
             {!flows.length && <Row label="Active transfers">None</Row>}
             {flows.map((x) => (
@@ -391,6 +379,11 @@ const titles: Record<string, string> = {
     "input.start": "Input started",
     "input.arrive": "Input arrived",
     "deadline.missed": "Deadline missed",
+    "fault.begin": "Simulated fault",
+    "fault.restore": "Resource restored",
+    invalidated: "Assignment invalidated",
+    exhausted: "Attempts exhausted",
+    replacement: "Replacement assigned",
     "input.interrupt": "Input interrupted",
     "downlink.interrupt": "Downlink interrupted",
 };
@@ -409,8 +402,11 @@ export function Console({
     const task = filter.trim().toUpperCase();
     const assignment =
         task &&
-        frame.log.find(
-            (e) => e.task === task && e.type === "assign" && (anchor === undefined || e.index <= anchor),
+        frame.log.findLast(
+            (e) =>
+                e.task === task &&
+                ["assign", "replacement", "invalidated"].includes(e.type) &&
+                (anchor === undefined || e.index <= anchor),
         );
     const rows = useMemo(
         () =>
@@ -483,7 +479,8 @@ export function Console({
             {assignment && (
                 <div className="route">
                     Task {task} · Source {data.name(assignment.from)} · Executor{" "}
-                    {data.name(assignment.to!)} · Required destination {data.m.station.id}
+                    {assignment.to ? data.name(assignment.to) : "unassigned"} · Required destination{" "}
+                    {data.m.station.id}
                 </div>
             )}
             <div

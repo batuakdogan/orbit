@@ -1,6 +1,6 @@
 # ORBIT architecture and phase gates
 
-## Implemented through Phase 9B
+## Implemented through Phase 10
 
 CMake builds the `orbit` executable and a small static `orbit_cli` library. The executable
 passes arguments and streams to the library. Catch2 exercises the same command handler.
@@ -57,6 +57,12 @@ React issues serialized commands to the worker and reads snapshots and paged eve
 Cesium consumes a separate time-tagged ITRS export using the observed cursor.
 Display interpolation cannot change contacts, task transitions or metrics.
 
+[Interactive experiments](interactive-experiments.md) copy one C++ scenario
+into independent ECF and EGD sessions. A temporary worker runs comparisons
+and a separate session handles task replay. Both share the live viewer's
+display data. The portable event queue owns simulated outages and retry
+budgets. Phase 7 process supervision and its ownership rules stay native.
+
 ## Approved sequence
 
 | Phase | Required evidence before advancing |
@@ -74,7 +80,7 @@ Display interpolation cannot change contacts, task transitions or metrics.
 | 8C · Browser verification | Dedicated worker execution, controls and scientific parity in Chrome |
 | 9 · Mission control | Offline playback and inspection consistent with recorded state |
 | 10 · Interactive experiments | Scheduling comparison, task inspection and simulated fault injection |
-| 11 · Production readiness and deployment | Verified production configuration and deployment |
+| 11 · Production readiness and Vercel deployment | Verified production configuration and deployment |
 | 12 · Advanced engineering research | Reproducible studies and measured engineering tradeoffs |
 | 13 · Technical publication and open-source release | External reproduction, licensing review, attribution and published limitations |
 

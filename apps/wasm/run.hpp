@@ -17,6 +17,7 @@ struct Request {
     std::string_view policy;
     bool audit{};
     bool generate_only{};
+    std::string_view faults{};
 };
 
 // The parity check opts into exact journal comparison. Ordinary runs have no sink.

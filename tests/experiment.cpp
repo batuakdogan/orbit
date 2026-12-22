@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <fstream>
 #include <limits>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -314,4 +315,108 @@ TEST_CASE("Invalid quantities and time overflow fail before an unsafe operation"
     CHECK_THROWS(simulate(scenario, Policy::egd));
 }
 
+TEST_CASE("Injected changes use completion-first ordering and bounded retransmission", "[fault]") {
+    auto s = fixture("nominal");
+    SECTION("link retry") {
+        s.faults.push_back({FaultKind::link, Link::AB, us(500000), us(1000000)});
+        Session run(s, Policy::egd, nullptr, true);
+        run.finish();
+        const auto r = run.inspect().tasks.front();
+        CHECK(std::ranges::any_of(run.audit(0).history, [](const Milestone& m) {
+            return m.action == "Input interrupted" && m.at == us(500000) && m.fault == 1;
+        }));
+        CHECK(r.delivery == us(6008007));
+        CHECK(r.interruptions == 1);
+        CHECK(r.wasted_bytes == 524288);
+        CHECK(r.retransmitted_bytes == 1048576);
+        CHECK(r.accepted_results == 1);
+    }
+    SECTION("exact arrival precedes outage") {
+        s.faults.push_back({FaultKind::link, Link::AB, us(1005004), us(3000000)});
+        const auto r = single(s, Policy::egd);
+        CHECK(r.interruptions == 0);
+        CHECK(r.delivery == us(6003003));
+    }
+    SECTION("rate reduction restarts active input at lower rate") {
+        s.faults.push_back({FaultKind::bandwidth, Link::AB, us(500000), us(4000000), 4194304});
+        const auto r = single(s, Policy::egd);
+        CHECK(r.input_ready == us(2505004));
+        CHECK(r.wasted_bytes == 524288);
+        CHECK(r.retries == 1);
+    }
+    SECTION("ground rate reduction and retry") {
+        s.faults.push_back({FaultKind::bandwidth, Link::BG, us(5500000), {}, 4096});
+        const auto r = single(s, Policy::egd);
+        CHECK(r.delivery == us(7503003));
+        CHECK(r.wasted_bytes == 512);
+        CHECK(r.accepted_results == 1);
+    }
+    SECTION("permanent loss blocks delivery") {
+        s.faults.push_back({FaultKind::satellite, Link::BG, us(5500000), {}});
+        const auto r = single(s, Policy::egd);
+        CHECK_FALSE(r.delivery);
+        CHECK(r.state == State::waiting_downlink);
+        CHECK(r.wasted_bytes == 512);
+    }
+    SECTION("attempt exhaustion") {
+        for (int i = 0; i < 3; ++i)
+            s.faults.push_back(
+                {FaultKind::link, Link::AB, us(100000 + i * 200000), us(200000 + i * 200000)});
+        const auto r = single(s, Policy::egd);
+        CHECK(r.state == State::failed);
+        CHECK(r.retries == 2);
+        CHECK_FALSE(r.delivery);
+    }
+}
+TEST_CASE("Portable replacement cannot use stale CPU work or unavailable input", "[fault]") {
+    auto s = fixture("nominal");
+    SECTION("committed before failure, reassigned at execution loss") {
+        for (auto kind : {FaultKind::satellite, FaultKind::cpu}) {
+            s.faults = {{kind, Link::BG, us(2000000), us(4500000)}};
+            std::ostringstream a, b;
+            Session run(s, Policy::egd, &a, true);
+            run.advance(us(1999999));
+            CHECK(run.inspect().tasks.front().decision.executor == Satellite::B);
+            run.finish();
+            const auto r = run.inspect().tasks.front();
+            REQUIRE(run.audit(0).decisions.size() == 2);
+            CHECK(run.audit(0).decisions.front().candidates.size() == 2);
+            CHECK(r.assignments == 2);
+            CHECK(r.accepted_results == 1);
+            CHECK(r.compute_finish == us(4000000));
+            CHECK(r.delivery == us(13003003));
+            CHECK(r.cancelled_cpu_us.at(Satellite::B) == 994996);
+            CHECK(single(s, Policy::egd).delivery == r.delivery);
+            simulate(s, Policy::egd, &b);
+            CHECK(a.str() == b.str());
+        }
+    }
+    SECTION("source unavailable until restoration") {
+        s.faults = {{FaultKind::satellite, Link::AG, us(0), us(2000000)}};
+        Session run(s, Policy::egd);
+        run.advance(us(1999999));
+        CHECK(run.inspect().tasks.front().state == State::submitted);
+        run.finish();
+        CHECK(run.inspect().tasks.front().delivery.has_value());
+    }
+    SECTION("no source, no phantom copy") {
+        s.faults = {{FaultKind::satellite, Link::AG, us(0), {}}};
+        const auto r = single(s, Policy::egd);
+        CHECK(r.assignments == 0);
+        CHECK_FALSE(r.delivery);
+    }
+    SECTION("both processors unavailable") {
+        s.faults = {{FaultKind::cpu, Link::AG, us(0), {}}, {FaultKind::cpu, Link::BG, us(0), {}}};
+        CHECK(single(s, Policy::egd).state == State::submitted);
+    }
+    SECTION("no fourth assignment") {
+        s.faults = {{FaultKind::cpu, Link::BG, us(1200000), us(1500000)},
+                    {FaultKind::cpu, Link::AG, us(1600000), us(1800000)},
+                    {FaultKind::cpu, Link::BG, us(2800000), {}}};
+        const auto r = single(s, Policy::egd);
+        CHECK(r.assignments == 3);
+        CHECK(r.state == State::failed);
+        CHECK_FALSE(r.delivery);
+    }
+}
 } // namespace

@@ -60,6 +60,9 @@ npm run dev --prefix apps/mission
 
 ## Operating the experiment
 
+For the experiment builder, paired measurements, task replay, guided demo and
+simulated faults, see [interactive experiments](interactive-experiments.md).
+
 - The opening EGD run advances to the HST pass at 12:27:33.463 UTC on
   22 December 2026, then pauses at 100×. The worker has executed 20 h 27 min
   of the experiment. The fallback is the first pass, or zero if there are none.

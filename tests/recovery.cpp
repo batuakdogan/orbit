@@ -204,6 +204,12 @@ TEST_CASE("Partial data never survives the failed executor or replaces authorita
 TEST_CASE("Local health probes distinguish a closed contact from termination during that gap",
           "[recovery-process]") {
     auto plan = quick(Scenario::outage);
+    // A heartbeat cannot be inserted into an in-flight frame. Allow for
+    // instrumented startup, then center the same 800 ms gap's leading edge
+    // between the second and third credits (968.75 ms and 1031.25 ms).
+    plan.transfer.chunk = 65'536;
+    plan.transfer.input.open_us = 843'750;
+    plan.transfer.input.gap = Gap{1'000'000, 1'800'000};
     Log log;
     SECTION("live owner") {
         const auto r = log.run(plan);
