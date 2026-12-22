@@ -10,8 +10,9 @@ Phase 10 extends the published Phase 9B baseline `cba3fcd`
 ([passing CI](https://github.com/batuakdogan/orbit/actions/runs/51013918548)).
 See [Mission Control](mission-control.md) for setup and source credits and
 [interactive experiments](interactive-experiments.md) for local verification,
-the paired results and portable failure semantics. The Phase 10 changes were
-tested locally. No public build or deployment is configured.
+the paired results and portable failure semantics. Phase 10 is committed at `a08848f`. The [public release](mission-control.md#public-release)
+uses a separate synthetic export and a prebuilt Vercel deployment. Keep
+the local eight-spacecraft research inputs and their geometry private.
 
 The verified Phase 8A implementation on [main](https://github.com/batuakdogan/orbit)
 is [ece6000](https://github.com/batuakdogan/orbit/commit/ece6000e64b8a7e05d3cf3206b49c98381888033).
@@ -55,8 +56,8 @@ native, sanitizer and Node worker checks.
 
 ## Approved roadmap
 
-- Phase 10 (implemented locally) — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
-- Phase 11 (next) — Production readiness and Vercel deployment.
+- Phase 10 — Interactive experiments, scheduling comparison, task inspection and simulated fault injection.
+- Phase 11 — Production readiness and Vercel deployment.
 - Phase 12 — Advanced engineering research.
 - Phase 13 — Technical publication and open-source release.
 

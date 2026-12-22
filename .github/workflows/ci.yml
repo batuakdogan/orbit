@@ -108,3 +108,11 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:4173/ >/dev/null
           node scripts/mission-smoke.mjs
+      - name: Verify the eight-spacecraft public build against native results
+        run: |
+          source .venv/bin/activate
+          python -m orbital freeze --input experiments/public-elements.json --source orbit-synthetic --output build/public-gp.json
+          python -m orbital contacts --dataset build/public-gp.json --start 2026-12-21T16:00:00Z --output build/public-trace.json
+          python -m orbital display --dataset build/public-gp.json --trace build/public-trace.json --output build/public-display
+          npm run build:public --prefix apps/mission
+          node --experimental-strip-types scripts/public-parity.mjs

@@ -46,12 +46,12 @@ function tour(data: Data, pair: Pair, t: Task): Beat[] {
             at: intro,
             title: "Two ways to choose",
             body:
-                "ECF chooses " +
-                a.executor +
+                "ECF minimizes computation finish time. It chooses " +
+                data.name(a.executor!) +
                 " for a predicted finish at " +
                 clock(a.decisions[0].candidates.find((c) => c.node === a.executor)!.finish) +
-                ". EGD chooses " +
-                id +
+                ". EGD minimizes time to Earth. It chooses " +
+                data.name(id) +
                 " for predicted ground acceptance at " +
                 clock(winner.delivery) +
                 ".",
@@ -62,11 +62,11 @@ function tour(data: Data, pair: Pair, t: Task): Beat[] {
             title: "Send the input",
             body:
                 "The crosslink is open. " +
-                t.source +
+                data.name(t.source) +
                 " sends " +
                 bytes(t.input_bytes) +
                 " to " +
-                id +
+                data.name(id) +
                 ". The arrow is paused at transmission start. Input arrives at " +
                 clock(t.input_ready_us) +
                 ".",

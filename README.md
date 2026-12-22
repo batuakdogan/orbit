@@ -1,5 +1,13 @@
 # ORBIT
 
+[Open Mission Control](https://orbit-mission-control-taupe.vercel.app/) ·
+[Reproduce the public experiment](#public-experiment)
+
+Eight fictional spacecraft process tasks and send results to Istanbul.
+**Run demo** follows a task that finishes computing later but reaches Earth
+earlier. **Compare** runs both schedulers on identical inputs in a browser
+worker using the C++20 engine compiled to WebAssembly.
+
 ORBIT is an independent engineering project to study distributed computation in low Earth
 orbit. The simulator compares workload placement decisions under intermittent
 connectivity and limited compute capacity. Its primary outcome is the time a
@@ -254,6 +262,42 @@ Add `--frozen` to both parity commands only with the original local 24-hour trac
 See [WebAssembly](docs/webassembly.md) for the input contract and timings.
 With Chrome installed, run `node scripts/browser-smoke.mjs` for offline browser
 validation. The [frozen checks](docs/browser-validation.md#reproduce) use local data.
+
+## Public experiment
+
+The public build uses [eight original synthetic element sets](experiments/public-elements.json).
+Skyfield propagates these with SGP4 for 24 hours from 21 December 2026 at
+16:00 UTC. Visibility accounts for Earth rotation, Earth obstruction,
+range and the station's elevation mask. The model uses synthetic workloads,
+processors and communication rates.
+
+| Scenario · 1,000 tasks, seed 42 | ECF delivered / on time | EGD delivered / on time |
+| --- | ---: | ---: |
+| Public synthetic orbits | 850 / 530 | 931 / 849 |
+| [Local research day](docs/orbital-scheduling.md) | 972 / 480 | 997 / 611 |
+
+On the public day EGD used 13.07 times the crosslink bytes. ECF delivered
+earlier on 210 shared deliveries. Under the 30-minute deadline preset ECF
+made 10 more deadlines. These observations depend on the scenario.
+
+After [native setup](#native-setup) and [building WASM](#webassembly-verification),
+run from the repository root with the locked Python environment activated.
+
+```sh
+python -m orbital freeze --input experiments/public-elements.json --source orbit-synthetic --output build/public-gp.json
+python -m orbital contacts --dataset build/public-gp.json --start 2026-12-21T16:00:00Z --output build/public-trace.json
+python -m orbital display --dataset build/public-gp.json --trace build/public-trace.json --output build/public-display
+npm ci --prefix apps/mission --ignore-scripts
+npm run build:public --prefix apps/mission
+cmake --build --preset release --target orbit orbit-reference
+node --experimental-strip-types scripts/public-parity.mjs
+npm run preview --prefix apps/mission -- --mode public-demo --port 4173
+```
+
+Open [the preview](http://127.0.0.1:4173/). The public output is
+`build/mission-dist/`. The [release notes](docs/mission-control.md#public-release)
+cover provenance and packaging. The local research export and two-spacecraft
+CI fixture use separate inputs.
 
 ## Mission Control
 

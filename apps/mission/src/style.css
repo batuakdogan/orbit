@@ -919,6 +919,7 @@ footer {
     }
 }
 
+.github,
 .demoButton,
 .compareButton {
     display: flex;
@@ -933,9 +934,37 @@ footer {
     border-radius: 3px;
     white-space: nowrap;
 }
+.github,
 .compareButton {
     color: var(--text);
     border-color: var(--edge);
+}
+.github {
+    text-decoration: none;
+}
+.github img {
+    filter: invert(1);
+}
+.github:hover,
+.github:focus-visible {
+    background: #202833;
+    border-color: var(--ice);
+}
+.compareButton svg {
+    display: none;
+}
+@media (max-width: 1320px) {
+    header .status {
+        position: static;
+        transform: none;
+        margin-left: auto;
+    }
+}
+@media (max-width: 1170px) {
+    header .scenario,
+    header .mark + .divider {
+        display: none;
+    }
 }
 .simFlag {
     position: absolute;
@@ -951,16 +980,25 @@ footer {
 .caution {
     color: #ffb08c;
 }
-@media (max-width: 1100px) {
-    header .scenario,
-    .compareButton {
+@media (max-width: 960px) {
+    header time span,
+    .github span {
         display: none;
     }
 }
-@media (max-width: 900px) {
-    header .status {
-        position: static;
-        transform: none;
+@media (max-width: 520px) {
+    .compareButton span {
+        display: none;
+    }
+    .compareButton svg {
+        display: block;
+    }
+    .github,
+    .compareButton {
+        padding: 5px;
+    }
+    header {
+        gap: 4px;
     }
 }
 @media (max-width: 750px) {
@@ -981,7 +1019,7 @@ footer {
         font-size: 11px;
     }
 }
-@media (max-width: 360px) {
+@media (max-width: 383px) {
     header time {
         display: none;
     }

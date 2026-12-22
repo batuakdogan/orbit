@@ -202,7 +202,7 @@ export default function Lab({
                         }}
                     />
                 )}
-                {section === "Method" && <Method />}
+                {section === "Method" && <Method data={data} />}
                 {benchmark && !pair && !error && <p>Running both policies with one C++ workload…</p>}
                 {section === "Compare" && pair && (
                     <Comparison

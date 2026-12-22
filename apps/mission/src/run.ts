@@ -178,12 +178,13 @@ export class Run {
                 feed: true,
             });
             await engine.setPlaybackSpeed(100);
-            // The first post-noon HST pass puts Istanbul and a real contact in view.
+            // Start on a daylight Istanbul pass. Keep the research opening unchanged.
             const pass =
                 data.passes.find(
                     (w) =>
-                        w.catalog_id === 20580 &&
-                        new Date(data.epoch + w.start_us / 1000).getUTCHours() === 12,
+                        w.catalog_id === (data.m.synthetic_elements ? 331006 : 20580) &&
+                        new Date(data.epoch + w.start_us / 1000).getUTCHours() ===
+                            (data.m.synthetic_elements ? 11 : 12),
                 ) ?? data.passes[0];
             if (pass) await engine.advanceUntil(pass.start_us);
             await this.refresh();

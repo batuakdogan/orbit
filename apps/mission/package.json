@@ -9,6 +9,7 @@
     "dev": "node scripts/prepare.mjs && vite --host 127.0.0.1 --strictPort",
     "check": "tsc --noEmit",
     "build": "npm run check && node scripts/prepare.mjs && vite build",
+    "build:public": "npm run check && node scripts/prepare.mjs --public-demo && vite build --mode public-demo",
     "preview": "vite preview --host 127.0.0.1 --strictPort"
   },
   "dependencies": {

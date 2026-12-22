@@ -9,6 +9,7 @@ import { panels, Sidebar, PolicyMenu, Inspector, Console, Recent } from "./Panel
 import type { Panel } from "./Panels";
 import { Timeline } from "./Timeline";
 import "./style.css";
+import githubMark from "./github.svg";
 import type { Section } from "./research";
 import type { Frame } from "./run";
 const Lab = lazy(() => import("./Lab"));
@@ -195,9 +196,7 @@ function Mission({ run }: { run: Run }) {
         t = snap.cursor_us;
     const props = { frame, data, selected, command, busy };
     const site = data.m.station.id;
-    const scenario = data.m.synthetic_elements
-        ? "Synthetic fixture"
-        : site[0] + site.slice(1).toLowerCase();
+    const scenario = site[0] + site.slice(1).toLowerCase();
     const focus = (id: string) => {
         setTracked(false);
         scene.current?.focus(id);
@@ -222,10 +221,30 @@ function Mission({ run }: { run: Run }) {
                 <button
                     aria-pressed={active === "Compare"}
                     className="compareButton"
+                    aria-label="Compare schedulers"
+                    title="Compare schedulers"
                     onClick={() => launch("Compare")}
                 >
-                    Compare
+                    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                            d="M1 3h9m-9 3h14M1 10h14M1 13h7"
+                            stroke="currentColor"
+                            strokeWidth="1.5"
+                        />
+                    </svg>
+                    <span>Compare</span>
                 </button>
+                <a
+                    className="github"
+                    href="https://github.com/batuakdogan/orbit"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Star on GitHub"
+                    title="Star on GitHub"
+                >
+                    <img src={githubMark} width="16" height="16" alt="" />
+                    <span>Star on GitHub</span>
+                </a>
                 <span className="status" aria-live="polite">
                     <Icon
                         name={

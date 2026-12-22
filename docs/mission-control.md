@@ -1,9 +1,51 @@
 # Mission Control · Phase 9B
 
 [Mission Control](../apps/mission/src/main.tsx) is an optional static React and CesiumJS
-client for the [worker runtime](interactive-runtime.md). The original experiment
+client for the [worker runtime](interactive-runtime.md). The original research experiment
 uses eight spacecraft, a synthetic Istanbul station, 24 hours, seed 42 and
 1,000 synthetic tasks. Only acceptance at the required station counts as delivery.
+
+## Public release
+
+[Production](https://orbit-mission-control-taupe.vercel.app/) uses ORBIT-01
+through ORBIT-08, fictional near-circular orbits with distinct planes,
+inclinations from 32° to 98.8° and mean motions from 14.30 to 15.46 rev/day.
+The [public build](../README.md#public-experiment) uses the same propagation,
+contact, scheduling and replay pipeline as research runs. The public day
+has 35 Istanbul passes and 231 pair windows. It opens at the start of
+ORBIT-06's 11:41:32 UTC pass on 22 December. The two-object fixture remains
+available for offline smoke tests.
+
+In this run T921 originates on ORBIT-08. ECF finishes locally at
++5,556.145569 s and delivers at +25,866.544893 s. EGD selects ORBIT-06,
+finishes at +6,250.551811 s and delivers at +22,059.689160 s. Both miss
+the +19,926.685569 s deadline. The separate five-minute outage returns the
+work to ORBIT-08 with acceptance at +25,865.417105 s.
+
+### Distribution decision
+
+The [CelesTrak GP documentation](https://celestrak.org/NORAD/documentation/gp-data-formats.php)
+describes acquisition. The [Space-Track sharing guidance](https://www.space-track.org/documentation)
+covers cited redistribution of basic data obtained via Space-Track. We could
+not confirm that it covers republication of this CelesTrak selection. Raw GP
+records contain elements. Position blocks contain generated ephemerides, and
+the contact file contains predicted windows and sampled ranges. All three
+remain private for the research day pending explicit clearance. Aggregate
+scheduling observations in the research documentation describe simulator
+outputs. Production generates geometry and results solely from the project's
+fictional elements and includes no raw element files.
+
+The release build checks the pinned synthetic dataset ID, stages assets
+separately from local research data and uses a dedicated Vite output folder.
+Only the verified contents of `build/mission-dist/` belong in
+`.vercel/output/static/` alongside a version 3 `.vercel/output/config.json`
+in the linked deployment workspace. Use `vercel deploy --prebuilt --prod`
+for the existing `orbit-mission-control` project. Git pushes run CI only.
+Keep generated outputs and project credentials outside Git.
+
+The 1200 × 630 social card is a Chrome capture of the public opening view.
+The repository button uses GitHub's [Primer Octicon](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)
+under its [MIT license](../apps/mission/public/notices/octicons.txt).
 
 ## Local setup
 

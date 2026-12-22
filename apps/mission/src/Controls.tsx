@@ -341,7 +341,7 @@ export function Faults({
         </>
     );
 }
-export function Method() {
+export function Method({ data }: { data: Data }) {
     return (
         <>
             <h3>What is ORBIT testing?</h3>
@@ -353,6 +353,12 @@ export function Method() {
             <p>
                 ECF minimizes compute finish. EGD projects ground acceptance as well. Both see the same
                 queues and predicted contacts. Neither sees future work or unexpected faults.
+            </p>
+            <h3>Orbit source · {data.m.dataset_id}</h3>
+            <p>
+                {data.m.synthetic_elements
+                    ? `These ${data.m.satellites.length} spacecraft use fictional orbital elements created for ORBIT. Names and IDs are synthetic. Positions and contacts are predictions from those inputs. Results apply only to this scenario.`
+                    : "The local research run uses a frozen CelesTrak GP selection. Positions and contacts are predicted from those elements."}
             </p>
             <h3>Geometry and assumptions</h3>
             <p>

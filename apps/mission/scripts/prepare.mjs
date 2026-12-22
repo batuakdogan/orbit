@@ -12,14 +12,17 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-const dist = "public/bundles";
+const release = process.argv.includes("--public-demo");
+const display = release ? "public-display" : "display";
+const publicRoot = release ? "../../build/mission-public" : "public";
+const dist = join(publicRoot, "bundles");
 const files = new Map();
 for (const path of [
     "wasm/orbit.mjs",
     "wasm/orbit.wasm",
-    "display/contacts.json",
-    "display/display.json",
-    "display/positions.bin",
+    `${display}/contacts.json`,
+    `${display}/display.json`,
+    `${display}/positions.bin`,
 ]) {
     if (!existsSync("../../build/" + path))
         throw Error(
@@ -38,7 +41,7 @@ for (const directory of ["apps/wasm/runtime", "build/wasm"]) {
         files.set(join(directory, name), readFileSync(join("../..", directory, name)));
 }
 for (const name of ["contacts.json", "display.json", "positions.bin"]) {
-    files.set(name, readFileSync("../../build/display/" + name));
+    files.set(name, readFileSync("../../build/" + display + "/" + name));
 }
 files.set("config.json", readFileSync("../../experiments/baseline.json"));
 // Keep each source sample bit-exact. One shared boundary row makes each
@@ -49,6 +52,22 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const stride = 8 + 24 * manifest.satellites.length;
 if (digest(raw) !== manifest.sha256 || raw.length !== manifest.rows * stride || raw.length > 32 << 20)
     throw Error("Invalid display table");
+if (release) {
+    // Fail closed if the local research export or the small CI fixture was selected.
+    if (
+        !manifest.synthetic_elements ||
+        manifest.satellites.length !== 8 ||
+        manifest.dataset_id !== "gp-35defcd0c6e79346" ||
+        digest(files.get("contacts.json")) !== manifest.trace_sha256
+    )
+        throw Error("Expected the eight-spacecraft public export");
+    // The isolated staging folder contains generated assets only.
+    rmSync(publicRoot, { recursive: true, force: true });
+    mkdirSync(publicRoot, { recursive: true });
+    cpSync("public/notices", join(publicRoot, "notices"), { recursive: true });
+    for (const name of ["orbit.svg", "orbit-preview.jpg"])
+        cpSync(join("public", name), join(publicRoot, name));
+}
 const hour = 3_600_000_000;
 manifest.blocks = [];
 let first = 0;
